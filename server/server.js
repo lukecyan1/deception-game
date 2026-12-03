@@ -43,6 +43,7 @@ io.on('connection', (socket) => {
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
+    if (room.players.length >= 12) return callback({ ok: false, error: 'Room is full (max 12)' });
 
     room.players.push({ id: socket.id, name, ready: false });
     socket.join(code);
