@@ -18,9 +18,12 @@
   </section>
 
   <!-- Create Room (placeholder) -->
+    <!-- Create Room -->
   <section id="create" class="screen">
     <h2>Create Room</h2>
-    <p>Coming in Stage 2.</p>
+    <input id="hostName" placeholder="Your detective name" maxlength="15">
+    <button onclick="createRoom()">Create</button>
+    <p id="roomInfo"></p>
     <button onclick="showScreen('menu')">Back</button>
   </section>
 
@@ -38,6 +41,7 @@
     <button onclick="showScreen('menu')">Back</button>
   </section>
 
+    <script src="/socket.io/socket.io.js"></script>
   <script src="js/client.js"></script>
 </body>
 </html>
