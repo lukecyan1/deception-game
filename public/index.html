@@ -45,6 +45,22 @@
     <button onclick="showScreen('menu')">Back</button>
   </section>
 
+    <!-- Lobby -->
+  <section id="lobby" class="screen">
+    <h2>Lobby</h2>
+    <p>Room code: <strong id="lobbyCode"></strong></p>
+    <ul id="playerList" style="list-style: none; padding: 0;"></ul>
+    <p id="lobbyStatus"></p>
+    <button id="startBtn" onclick="startGame()" style="display: none;">Start Game</button>
+  </section>
+
+  <!-- Secret Role -->
+  <section id="role" class="screen">
+    <h2>Your Secret Role</h2>
+    <h3 id="roleName"></h3>
+    <div id="cards"></div>
+  </section>
+
     <script src="/socket.io/socket.io.js"></script>
   <script src="js/client.js"></script>
 </body>

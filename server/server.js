@@ -2,18 +2,17 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
+const { setupGame } = require('./gameLogic');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// Serve the files in the public folder (index.html, css, js)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
-// All rooms, kept in memory: { "ABCD": { host, players: [...] } }
+// All rooms, kept in memory
 const rooms = {};
 
-// Make a random 4-letter room code (no confusing letters like I, O, 0, 1)
 function makeCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
@@ -24,34 +23,58 @@ function makeCode() {
 }
 
 io.on('connection', (socket) => {
-  // A player creates a room and becomes the host
   socket.on('createRoom', (name, callback) => {
     let code;
     do { code = makeCode(); } while (rooms[code]);
 
     rooms[code] = {
       host: socket.id,
+      phase: 'lobby',
       players: [{ id: socket.id, name, ready: false }]
     };
     socket.join(code);
+    socket.data.code = code; // remember which room this player is in
 
     callback({ ok: true, code });
     io.to(code).emit('lobbyUpdate', rooms[code]);
   });
 
-  // A player joins with a room code
   socket.on('joinRoom', ({ code, name }, callback) => {
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
 
     room.players.push({ id: socket.id, name, ready: false });
     socket.join(code);
+    socket.data.code = code;
 
     callback({ ok: true });
     io.to(code).emit('lobbyUpdate', room);
   });
 
-  // Remove a player who disconnects
+  // Host starts the game: assign roles and send each player their private info
+  socket.on('startGame', (callback) => {
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.host !== socket.id) return callback({ ok: false, error: 'Only the host can start' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
+    if (room.players.length < 4) return callback({ ok: false, error: 'Need at least 4 players' });
+
+    room.phase = 'roles';
+    const { roles, hands } = setupGame(room.players);
+
+    // Send each secret role ONLY to that player's own socket, never to the whole room
+    room.players.forEach((player) => {
+      io.to(player.id).emit('yourRole', {
+        role: roles[player.id],
+        hand: hands[player.id] || null
+      });
+    });
+
+    callback({ ok: true });
+  });
+
   socket.on('disconnect', () => {
     for (const code in rooms) {
       const room = rooms[code];

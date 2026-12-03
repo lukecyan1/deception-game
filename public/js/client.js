@@ -1,4 +1,3 @@
-// Connect this browser to the server
 const socket = io();
 
 // Shows one screen and hides the others
@@ -9,7 +8,6 @@ function showScreen(id) {
   document.getElementById(id).classList.add('active');
 }
 
-// Ask the server to create a room
 function createRoom() {
   const name = document.getElementById('hostName').value.trim();
   if (!name) {
@@ -17,20 +15,14 @@ function createRoom() {
     return;
   }
 
-  // emit sends the request, and the function at the end gets the server's answer
   socket.emit('createRoom', name, (response) => {
     if (response.ok) {
-      document.getElementById('roomInfo').textContent = 'Room code: ' + response.code;
+      document.getElementById('lobbyCode').textContent = response.code;
+      showScreen('lobby');
     }
   });
 }
 
-// The server sends this whenever the room changes
-socket.on('lobbyUpdate', (room) => {
-  console.log('Lobby update:', room);
-});
-
-// Ask the server to put this player into an existing room
 function joinRoom() {
   const name = document.getElementById('joinName').value.trim();
   const code = document.getElementById('joinCode').value.trim().toUpperCase();
@@ -43,9 +35,70 @@ function joinRoom() {
 
   socket.emit('joinRoom', { code, name }, (response) => {
     if (response.ok) {
-      info.textContent = 'Joined room ' + code + '!';
+      document.getElementById('lobbyCode').textContent = code;
+      showScreen('lobby');
     } else {
       info.textContent = response.error;
     }
   });
+}
+
+function startGame() {
+  socket.emit('startGame', (response) => {
+    if (!response.ok) {
+      document.getElementById('lobbyStatus').textContent = response.error;
+    }
+  });
+}
+
+// Update the player list whenever the room changes
+socket.on('lobbyUpdate', (room) => {
+  const list = document.getElementById('playerList');
+  list.innerHTML = '';
+
+  room.players.forEach(player => {
+    const li = document.createElement('li');
+    li.textContent = player.name + (player.id === room.host ? ' 👑' : '');
+    list.appendChild(li);
+  });
+
+  // Only the host sees the Start button
+  const isHost = room.host === socket.id;
+  document.getElementById('startBtn').style.display = isHost ? 'block' : 'none';
+  document.getElementById('lobbyStatus').textContent =
+    room.players.length + ' player(s) joined (minimum 4)';
+});
+
+// Private message: this player's secret role and cards
+socket.on('yourRole', ({ role, hand }) => {
+  document.getElementById('roleName').textContent = role;
+
+  const cardsDiv = document.getElementById('cards');
+  cardsDiv.innerHTML = '';
+
+  if (!hand) {
+    cardsDiv.textContent = 'You know the solution. Guide the investigators with scene clues.';
+  } else {
+    showCards('Clue cards', hand.clues);
+    showCards('Means cards', hand.means);
+  }
+
+  showScreen('role');
+});
+
+// Show a title and a list of card names
+function showCards(title, cards) {
+  const cardsDiv = document.getElementById('cards');
+
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  cardsDiv.appendChild(heading);
+
+  const ul = document.createElement('ul');
+  cards.forEach(card => {
+    const li = document.createElement('li');
+    li.textContent = card;
+    ul.appendChild(li);
+  });
+  cardsDiv.appendChild(ul);
 }
