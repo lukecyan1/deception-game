@@ -40,4 +40,19 @@ function setupGame(players) {
   return { roles, hands };
 }
 
-module.exports = { setupGame };
+// Build the board: Location of Crime, Cause of Death, and 4 Scene tiles
+// Each tile has 6 options. marker is the chosen option index, or null.
+function makeBoard() {
+  const tiles = [
+    { id: 'location', title: 'Location of Crime', options: makeDeck('Place', 6), marker: null },
+    { id: 'cause', title: 'Cause of Death', options: makeDeck('Cause', 6), marker: null }
+  ];
+
+  for (let i = 1; i <= 4; i++) {
+    tiles.push({ id: 'scene' + i, title: 'Scene Tile ' + i, options: makeDeck('Detail', 6), marker: null });
+  }
+
+  return tiles;
+}
+
+module.exports = { setupGame, makeBoard };

@@ -2,7 +2,7 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
-const { setupGame } = require('./gameLogic');
+const { setupGame, makeBoard } = require('./gameLogic');
 
 const app = express();
 const server = http.createServer(app);
@@ -54,7 +54,7 @@ io.on('connection', (socket) => {
   });
 
   // Host starts the game: assign roles and send each player their private info
-  socket.on('startGame', (callback) => {
+    socket.on('startGame', (callback) => {
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -62,10 +62,14 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
     if (room.players.length < 4) return callback({ ok: false, error: 'Need at least 4 players' });
 
-    room.phase = 'roles';
+    room.phase = 'investigation';
     const { roles, hands } = setupGame(room.players);
 
-    // Send each secret role ONLY to that player's own socket, never to the whole room
+    // Remember who the Forensic Scientist is (the only one allowed to place markers)
+    room.forensicId = Object.keys(roles).find(id => roles[id] === 'Forensic Scientist');
+    room.board = makeBoard();
+
+    // Private: each player gets only their own role and hand
     room.players.forEach((player) => {
       io.to(player.id).emit('yourRole', {
         role: roles[player.id],
@@ -73,7 +77,27 @@ io.on('connection', (socket) => {
       });
     });
 
+    // Public: the board is the same for everyone
+    io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
+
     callback({ ok: true });
+  });
+
+    // Only the Forensic Scientist can place a marker, and only one per tile
+  socket.on('placeMarker', ({ tileId, option }, callback) => {
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (socket.id !== room.forensicId) return callback({ ok: false, error: 'Only the Forensic Scientist can place markers' });
+
+    const tile = room.board.find(t => t.id === tileId);
+    if (!tile) return callback({ ok: false, error: 'Unknown tile' });
+    if (tile.marker !== null) return callback({ ok: false, error: 'This tile already has a marker' });
+    if (option < 0 || option >= tile.options.length) return callback({ ok: false, error: 'Invalid option' });
+
+    tile.marker = option;
+    callback({ ok: true });
+    io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
   });
 
   socket.on('disconnect', () => {

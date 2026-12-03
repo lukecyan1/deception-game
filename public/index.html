@@ -59,8 +59,17 @@
     <h2>Your Secret Role</h2>
     <h3 id="roleName"></h3>
     <div id="cards"></div>
+       <button onclick="showScreen('board')">Go to Investigation Board</button>
   </section>
 
+    <!-- Investigation Board -->
+  <section id="board" class="screen">
+    <h2>Investigation Board</h2>
+    <div id="tiles"></div>
+    <p id="boardStatus"></p>
+  </section>
+
+  
     <script src="/socket.io/socket.io.js"></script>
   <script src="js/client.js"></script>
 </body>

@@ -102,3 +102,42 @@ function showCards(title, cards) {
   });
   cardsDiv.appendChild(ul);
 }
+
+// Draw the board whenever the server sends an update
+socket.on('boardUpdate', ({ forensicId, tiles }) => {
+  const div = document.getElementById('tiles');
+  div.innerHTML = '';
+  const isForensic = socket.id === forensicId;
+
+  tiles.forEach(tile => {
+    const box = document.createElement('div');
+    box.className = 'tile';
+
+    const title = document.createElement('h3');
+    title.textContent = tile.title;
+    box.appendChild(title);
+
+    tile.options.forEach((option, i) => {
+      const btn = document.createElement('button');
+      btn.textContent = option + (tile.marker === i ? ' 📍' : '');
+      // Only the Forensic Scientist can click, and only on unmarked tiles
+      btn.disabled = !isForensic || tile.marker !== null;
+      btn.onclick = () => placeMarker(tile.id, i);
+      box.appendChild(btn);
+    });
+
+    div.appendChild(box);
+  });
+
+  document.getElementById('boardStatus').textContent = isForensic
+    ? 'You are the Forensic Scientist. Place one marker on each tile.'
+    : 'Watch the markers and discuss the clues.';
+});
+
+function placeMarker(tileId, option) {
+  socket.emit('placeMarker', { tileId, option }, (response) => {
+    if (!response.ok) {
+      document.getElementById('boardStatus').textContent = response.error;
+    }
+  });
+}
