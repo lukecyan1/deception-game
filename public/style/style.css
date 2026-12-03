@@ -1,0 +1,29 @@
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: Georgia, serif;
+  background: #14121f;
+  color: #e8e4f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.screen { display: none; text-align: center; padding: 20px; }
+.screen.active { display: block; }
+
+button {
+  display: block;
+  margin: 12px auto;
+  padding: 12px 24px;
+  min-width: 200px;
+  border: 1px solid #8a7fb0;
+  border-radius: 6px;
+  background: #2a2540;
+  color: #e8e4f0;
+  font-size: 16px;
+  cursor: pointer;
+}
+button:hover { background: #3d3560; }
+
+.subtitle { color: #b8a9d9; letter-spacing: 2px; text-transform: uppercase; }

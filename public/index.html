@@ -1,11 +1,43 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Deception Game</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deception: Murder Mystery</title>
+  <link rel="stylesheet" href="style/style.css">
 </head>
 <body>
     
+  <!-- Main Menu -->
+  <section id="menu" class="screen active">
+    <h1>🕵️ Deception</h1>
+    <p class="subtitle">Murder Mystery</p>
+    <button onclick="showScreen('create')">Create Room</button>
+    <button onclick="showScreen('join')">Join Room</button>
+    <button onclick="showScreen('howto')">How to Play</button>
+  </section>
+
+  <!-- Create Room (placeholder) -->
+  <section id="create" class="screen">
+    <h2>Create Room</h2>
+    <p>Coming in Stage 2.</p>
+    <button onclick="showScreen('menu')">Back</button>
+  </section>
+
+  <!-- Join Room (placeholder) -->
+  <section id="join" class="screen">
+    <h2>Join Room</h2>
+    <p>Coming in Stage 2.</p>
+    <button onclick="showScreen('menu')">Back</button>
+  </section>
+
+  <!-- How to Play -->
+  <section id="howto" class="screen">
+    <h2>How to Play</h2>
+    <p>A Forensic Scientist guides the investigators with scene clues. The Murderer hides the real Clue and Means. Find both before the final presentation!</p>
+    <button onclick="showScreen('menu')">Back</button>
+  </section>
+
+  <script src="js/client.js"></script>
 </body>
 </html>
