@@ -28,9 +28,13 @@
   </section>
 
   <!-- Join Room (placeholder) -->
+    <!-- Join Room -->
   <section id="join" class="screen">
     <h2>Join Room</h2>
-    <p>Coming in Stage 2.</p>
+    <input id="joinName" placeholder="Your detective name" maxlength="15">
+    <input id="joinCode" placeholder="Room code" maxlength="4" style="text-transform: uppercase;">
+    <button onclick="joinRoom()">Join</button>
+    <p id="joinInfo"></p>
     <button onclick="showScreen('menu')">Back</button>
   </section>
 

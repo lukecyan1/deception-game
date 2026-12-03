@@ -29,3 +29,23 @@ function createRoom() {
 socket.on('lobbyUpdate', (room) => {
   console.log('Lobby update:', room);
 });
+
+// Ask the server to put this player into an existing room
+function joinRoom() {
+  const name = document.getElementById('joinName').value.trim();
+  const code = document.getElementById('joinCode').value.trim().toUpperCase();
+  const info = document.getElementById('joinInfo');
+
+  if (!name || !code) {
+    info.textContent = 'Please enter your name and the room code.';
+    return;
+  }
+
+  socket.emit('joinRoom', { code, name }, (response) => {
+    if (response.ok) {
+      info.textContent = 'Joined room ' + code + '!';
+    } else {
+      info.textContent = response.error;
+    }
+  });
+}
