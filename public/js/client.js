@@ -83,6 +83,8 @@ socket.on('yourRole', ({ role, hand }) => {
     showCards('Means cards', hand.means);
   }
 
+  if (role === 'Murderer' && hand) showMurdererChoice(hand);
+
   showScreen('role');
 });
 
@@ -141,3 +143,72 @@ function placeMarker(tileId, option) {
     }
   });
 }
+
+// Dropdowns so the Murderer can pick one Clue and one Means from their hand
+function showMurdererChoice(hand) {
+  const box = document.createElement('div');
+  box.innerHTML = `
+    <h3>Choose your secret answer</h3>
+    <select id="clueChoice"></select>
+    <select id="meansChoice"></select>
+    <button onclick="chooseSolution()">Lock in my answer</button>
+    <p id="solutionStatus"></p>`;
+  document.getElementById('cards').appendChild(box);
+
+  fillSelect('clueChoice', hand.clues);
+  fillSelect('meansChoice', hand.means);
+}
+
+// Fill a dropdown: the value is the card's index, the text is its name
+function fillSelect(id, cards) {
+  const select = document.getElementById(id);
+  cards.forEach((card, i) => {
+    const option = document.createElement('option');
+    option.value = i;
+    option.textContent = card;
+    select.appendChild(option);
+  });
+}
+
+function chooseSolution() {
+  const clue = Number(document.getElementById('clueChoice').value);
+  const means = Number(document.getElementById('meansChoice').value);
+
+  socket.emit('chooseSolution', { clue, means }, (response) => {
+    document.getElementById('solutionStatus').textContent =
+      response.ok ? 'Locked in. Keep it secret! 🤫' : response.error;
+  });
+}
+
+// Only the Forensic Scientist receives this
+socket.on('solutionUpdate', ({ clue, means }) => {
+  document.getElementById('secretSolution').textContent =
+    'Secret solution: ' + clue + ' + ' + means;
+});
+
+function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  socket.emit('chat', text, (response) => {
+    if (response.ok) {
+      input.value = '';
+    } else {
+      document.getElementById('boardStatus').textContent = response.error;
+    }
+  });
+}
+
+socket.on('chatMessage', ({ name, text }) => {
+  const log = document.getElementById('chatLog');
+  const line = document.createElement('p');
+  line.textContent = name + ': ' + text;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+});
+
+// Send the chat when the player presses Enter
+document.getElementById('chatInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') sendChat();
+});

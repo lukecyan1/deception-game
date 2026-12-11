@@ -64,6 +64,9 @@ io.on('connection', (socket) => {
 
     room.phase = 'investigation';
     const { roles, hands } = setupGame(room.players);
+    room.hands = hands;
+    room.murdererId = Object.keys(roles).find(id => roles[id] === 'Murderer');
+    room.solution = null; // filled in when the Murderer chooses
 
     // Remember who the Forensic Scientist is (the only one allowed to place markers)
     room.forensicId = Object.keys(roles).find(id => roles[id] === 'Forensic Scientist');
@@ -98,6 +101,44 @@ io.on('connection', (socket) => {
     tile.marker = option;
     callback({ ok: true });
     io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
+  });
+
+    // Only the Murderer can choose the solution, and only from their own cards
+  socket.on('chooseSolution', ({ clue, means }, callback) => {
+    const room = rooms[socket.data.code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (socket.id !== room.murdererId) return callback({ ok: false, error: 'Only the Murderer can choose' });
+    if (room.solution) return callback({ ok: false, error: 'You already chose' });
+
+    const hand = room.hands[socket.id];
+    if (!hand || !hand.clues[clue] || !hand.means[means]) {
+      return callback({ ok: false, error: 'Invalid card choice' });
+    }
+
+    room.solution = { clue: hand.clues[clue], means: hand.means[means] };
+
+    // Private: only the Forensic Scientist learns the answer
+    io.to(room.forensicId).emit('solutionUpdate', room.solution);
+    // Public: everyone knows the choice is made, but not what it is
+    io.to(socket.data.code).emit('chatMessage', { name: 'Game', text: 'The Murderer has locked in the answer.' });
+
+    callback({ ok: true });
+  });
+
+  // Discussion chat. The Forensic Scientist is blocked from chatting.
+  socket.on('chat', (text, callback) => {
+    const room = rooms[socket.data.code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (socket.id === room.forensicId) {
+      return callback({ ok: false, error: 'The Forensic Scientist cannot use chat for hints' });
+    }
+
+    const player = room.players.find(p => p.id === socket.id);
+    const clean = String(text).trim().slice(0, 200);
+    if (!clean) return callback({ ok: false, error: 'Empty message' });
+
+    io.to(socket.data.code).emit('chatMessage', { name: player.name, text: clean });
+    callback({ ok: true });
   });
 
   socket.on('disconnect', () => {
