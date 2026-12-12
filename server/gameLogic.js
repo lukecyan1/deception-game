@@ -55,4 +55,15 @@ function makeBoard() {
   return tiles;
 }
 
-module.exports = { setupGame, makeBoard };
+// Extra Scene tiles that replace old ones in rounds 2 and 3
+function makeScenePool() {
+  const tiles = Array.from({ length: 8 }, (_, i) => ({
+    id: 'extra' + (i + 1),
+    title: 'Extra Scene ' + (i + 1),
+    options: makeDeck('Extra ' + (i + 1), 6),
+    marker: null
+  }));
+  return shuffle(tiles);
+}
+
+module.exports = { setupGame, makeBoard, makeScenePool };

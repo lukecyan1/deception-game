@@ -2,11 +2,11 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
-const { setupGame, makeBoard } = require('./gameLogic');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+const { setupGame, makeBoard, makeScenePool } = require('./gameLogic');
 
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -26,6 +26,51 @@ function makeCode() {
 function nameTaken(room, name) {
   const wanted = name.trim().toLowerCase();
   return room.players.some(p => p.name.trim().toLowerCase() === wanted);
+}
+
+// Find a card in a player's hand, or null if it doesn't exist
+function findCard(room, ownerId, type, index) {
+  if (!Object.prototype.hasOwnProperty.call(room.hands, ownerId)) return null;
+  return room.hands[ownerId][type][Number(index)] ?? null;
+}
+
+// Who had which role, by name (shown on the results screen)
+function rolesByName(room) {
+  return Object.fromEntries(room.players.map(p => [
+    p.name,
+    p.id === room.forensicId ? 'Forensic Scientist'
+      : p.id === room.murdererId ? 'Murderer'
+      : 'Investigator'
+  ]));
+}
+
+// Swap one eligible Scene tile (not Location or Cause) for a new one
+function replaceSceneTile(room) {
+  const eligible = room.board
+    .map((tile, i) => (tile.id !== 'location' && tile.id !== 'cause' ? i : -1))
+    .filter(i => i !== -1);
+  const pick = eligible[Math.floor(Math.random() * eligible.length)];
+  const newTile = room.scenePool.pop();
+  if (newTile) room.board[pick] = newTile;
+}
+
+// Start round 2 or 3
+function startNextRound(room, code) {
+  room.round++;
+  replaceSceneTile(room);
+  io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
+  io.to(code).emit('roundUpdate', { round: room.round });
+  io.to(code).emit('chatMessage', { name: 'Game', text: `Round ${room.round} begins! A new scene tile appeared.` });
+}
+
+// End the game and reveal everything
+function endGame(room, code, winner) {
+  room.phase = 'results';
+  io.to(code).emit('gameOver', {
+    winner,
+    solution: room.solution || { clue: '(none chosen)', means: '(none chosen)' },
+    roles: rolesByName(room)
+  });
 }
 
 io.on('connection', (socket) => {
@@ -81,6 +126,9 @@ io.on('connection', (socket) => {
 
     room.turnIndex = 0;   // whose presentation turn it is
     room.attempted = {};  // who has used their one accusation
+        room.round = 1;
+    room.scenePool = makeScenePool();
+    io.to(code).emit('roundUpdate', { round: 1 });
 
     // Cards are public (as in the board game), so everyone can see them
     io.to(code).emit('publicCards', {
@@ -165,15 +213,28 @@ io.on('connection', (socket) => {
 
     // Only the player whose turn it is can pass the turn
   socket.on('nextTurn', (callback) => {
-    const room = rooms[socket.data.code];
+    const code = socket.data.code;
+    const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
     if (room.players[room.turnIndex].id !== socket.id) {
       return callback({ ok: false, error: 'It is not your turn' });
     }
 
     room.turnIndex = (room.turnIndex + 1) % room.players.length;
+
+    // turnIndex back at 0 means everyone has presented this round
+    if (room.turnIndex === 0) {
+      if (room.round < 3) {
+        startNextRound(room, code);
+      } else {
+        endGame(room, code, 'Murderer'); // nobody solved it in time
+        return callback({ ok: true });
+      }
+    }
+
     const next = room.players[room.turnIndex];
-    io.to(socket.data.code).emit('turnUpdate', { presenterId: next.id, presenter: next.name });
+    io.to(code).emit('turnUpdate', { presenterId: next.id, presenter: next.name });
     callback({ ok: true });
   });
 
@@ -188,23 +249,16 @@ io.on('connection', (socket) => {
     if (!room.solution) return callback({ ok: false, error: 'The Murderer has not locked in yet' });
 
     // clue and means look like "ownerId|cardIndex"
-    const [clueOwner, clueIndex] = clue.split('|');
-    const [meansOwner, meansIndex] = means.split('|');
-    const clueCard = room.hands[clueOwner] && room.hands[clueOwner].clues[Number(clueIndex)];
-    const meansCard = room.hands[meansOwner] && room.hands[meansOwner].means[Number(meansIndex)];
+    const [clueOwner, clueIndex] = String(clue).split('|');
+    const [meansOwner, meansIndex] = String(means).split('|');
+    const clueCard = findCard(room, clueOwner, 'clues', clueIndex);
+    const meansCard = findCard(room, meansOwner, 'means', meansIndex);
     if (!clueCard || !meansCard) return callback({ ok: false, error: 'Invalid card' });
 
     room.attempted[socket.id] = true;
     const correct = clueCard === room.solution.clue && meansCard === room.solution.means;
 
-    if (correct) {
-      room.phase = 'results';
-      io.to(code).emit('gameOver', {
-        winner: 'Investigators',
-        solution: room.solution,
-        roles: Object.fromEntries(room.players.map(p => [p.name, p.id === room.forensicId ? 'Forensic Scientist' : p.id === room.murdererId ? 'Murderer' : 'Investigator']))
-      });
-    }
+    if (correct) endGame(room, code, 'Investigators');
 
     callback({ ok: true, correct });
   });

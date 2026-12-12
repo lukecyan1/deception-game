@@ -276,3 +276,7 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
 
   showScreen('results');
 });
+
+socket.on('roundUpdate', ({ round }) => {
+  document.getElementById('roundStatus').textContent = 'Round ' + round + ' of 3';
+});
