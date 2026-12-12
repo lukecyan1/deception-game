@@ -157,7 +157,9 @@ io.on('connection', (socket) => {
     io.to(code).emit('lobbyUpdate', lobbyView(rooms[code]));
   });
 
-  socket.on('joinRoom', ({ code, name }, callback) => {
+  
+  socket.on('joinRoom', (payload, callback) => {
+  const { clue, means } = payload || {};
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
@@ -257,7 +259,8 @@ io.on('connection', (socket) => {
   });
 
   // Only the Forensic Scientist can place a marker, and only one per tile
-  socket.on('placeMarker', ({ tileId, option }, callback) => {
+  socket.on('placeMarker', (payload, callback) => {
+  const { clue, means } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -275,7 +278,8 @@ io.on('connection', (socket) => {
   });
 
   // Only the Murderer can choose the solution, and only from their own cards
-  socket.on('chooseSolution', ({ clue, means }, callback) => {
+  socket.on('chooseSolution', (payload, callback) => {
+  const { clue, means } = payload || {};
     const room = rooms[socket.data.code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (socket.id !== room.murdererId) return callback({ ok: false, error: 'Only the Murderer can choose' });
@@ -329,7 +333,8 @@ io.on('connection', (socket) => {
   });
 
   // One accusation per player (not the Forensic Scientist). Both cards must match.
-  socket.on('accuse', ({ clue, means }, callback) => {
+  socket.on('accuse', (payload, callback) => {
+  const { clue, means } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
