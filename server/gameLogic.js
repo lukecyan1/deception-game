@@ -18,9 +18,14 @@ function setupGame(players) {
   const shuffled = shuffle(players);
   const roles = {};
 
+  // 7+ players: one Accomplice and one Witness join the Investigators
+  const bigGame = players.length >= 7;
+
   shuffled.forEach((player, i) => {
     if (i === 0) roles[player.id] = 'Forensic Scientist';
     else if (i === 1) roles[player.id] = 'Murderer';
+    else if (i === 2 && bigGame) roles[player.id] = 'Accomplice';
+    else if (i === 3 && bigGame) roles[player.id] = 'Witness';
     else roles[player.id] = 'Investigator';
   });
 

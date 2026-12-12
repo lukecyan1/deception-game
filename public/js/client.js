@@ -1,4 +1,5 @@
 const socket = io();
+let allPlayers = []; // filled in when the game starts
 
 // Shows one screen and hides the others
 function showScreen(id) {
@@ -19,6 +20,8 @@ function createRoom() {
     if (response.ok) {
       document.getElementById('lobbyCode').textContent = response.code;
       showScreen('lobby');
+    } else {
+      document.getElementById('roomInfo').textContent = response.error;
     }
   });
 }
@@ -51,15 +54,36 @@ function startGame() {
   });
 }
 
-// Update the player list whenever the room changes
-socket.on('lobbyUpdate', (room) => {
-  const list = document.getElementById('playerList');
-  list.innerHTML = '';
+function addBot() {
+  socket.emit('addBot', (response) => {
+    if (!response.ok) document.getElementById('lobbyStatus').textContent = response.error;
+  });
+}
 
-  room.players.forEach(player => {
-    const li = document.createElement('li');
-    li.textContent = player.name + (player.id === room.host ? ' 👑' : '');
-    list.appendChild(li);
+// Update the player list whenever the room changes
+// Update the player list whenever the room changes (lobby and board)
+socket.on('lobbyUpdate', (room) => {
+  // Build the list of names once, then show it in both places
+    const names = room.players.map(player => {
+    const you = player.id === socket.id ? ' (you)' : '';
+    const crown = player.id === room.host ? ' 👑' : '';
+    const bot = player.isBot ? ' 🤖' : '';
+    return { text: player.name + you + crown + bot };
+  });
+
+  const lobbyList = document.getElementById('playerList');
+  const boardList = document.getElementById('boardPlayers');
+  lobbyList.innerHTML = '';
+  boardList.innerHTML = '';
+
+  names.forEach(item => {
+    const li1 = document.createElement('li');
+    li1.textContent = item.text;
+    lobbyList.appendChild(li1);
+
+    const li2 = document.createElement('li');
+    li2.textContent = item.text;
+    boardList.appendChild(li2);
   });
 
   // Only the host sees the lobby buttons
@@ -71,7 +95,7 @@ socket.on('lobbyUpdate', (room) => {
 });
 
 // Private message: this player's secret role and cards
-socket.on('yourRole', ({ role, hand }) => {
+socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName, hasWitness }) => {
   document.getElementById('roleName').textContent = role;
 
   const cardsDiv = document.getElementById('cards');
@@ -84,7 +108,26 @@ socket.on('yourRole', ({ role, hand }) => {
     showCards('Means cards', hand.means);
   }
 
+  // Witness and Accomplice both know who the Murderer is
+  if (murdererName) {
+    const note = document.createElement('p');
+    note.style.color = '#ffb3d9';
+    note.textContent = role === 'Accomplice'
+      ? 'You are the Murderer\'s accomplice. The Murderer is: ' + murdererName + '. Keep it secret!'
+      : 'You know the Murderer is: ' + murdererName + '. Keep it secret!';
+    cardsDiv.appendChild(note);
+  }
+
+  // The Murderer knows their accomplice
+  if (accompliceName) {
+    const note = document.createElement('p');
+    note.style.color = '#ffb3d9';
+    note.textContent = 'Your accomplice is: ' + accompliceName + '. Keep it secret!';
+    cardsDiv.appendChild(note);
+  }
+
   if (role === 'Murderer' && hand) showMurdererChoice(hand);
+  if (role === 'Murderer' && hasWitness) showWitnessGuess(accompliceId);
 
   showScreen('role');
 });
@@ -181,6 +224,38 @@ function chooseSolution() {
   });
 }
 
+// Dropdown so the Murderer can guess which player is the Witness
+// Dropdown so the Murderer can guess which player is the Witness
+function showWitnessGuess(accompliceId) {
+  const box = document.createElement('div');
+  box.innerHTML = `
+    <h3>Guess the Witness (one try)</h3>
+    <select id="witnessGuess"></select>
+    <button onclick="guessWitness()">Guess</button>
+    <p id="guessStatus"></p>`;
+  document.getElementById('cards').appendChild(box);
+
+  const select = document.getElementById('witnessGuess');
+  allPlayers
+    .filter(p => p.id !== socket.id && p.id !== accompliceId)
+    .forEach(p => select.appendChild(new Option(p.name, p.id)));
+}
+
+function guessWitness() {
+  const targetId = document.getElementById('witnessGuess').value;
+
+  socket.emit('guessWitness', { targetId }, (response) => {
+    const status = document.getElementById('guessStatus');
+    if (!response.ok) {
+      status.textContent = response.error;
+    } else if (response.correct) {
+      status.textContent = 'Correct! The Murderer wins...';
+    } else {
+      status.textContent = 'Wrong! Your Witness guess is used up.';
+    }
+  });
+}
+
 // Only the Forensic Scientist receives this
 socket.on('solutionUpdate', ({ clue, means }) => {
   document.getElementById('secretSolution').textContent =
@@ -216,6 +291,8 @@ document.getElementById('chatInput').addEventListener('keydown', (event) => {
 
 // Everyone sees all Clue and Means cards, so accusation dropdowns get filled here
 socket.on('publicCards', ({ forensicId, players }) => {
+  allPlayers = players; // needed for the Witness guess dropdown
+
   // The Forensic Scientist has no cards, so they can't accuse
   document.getElementById('accuseBox').style.display = socket.id === forensicId ? 'none' : 'block';
 
@@ -281,9 +358,3 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
 socket.on('roundUpdate', ({ round }) => {
   document.getElementById('roundStatus').textContent = 'Round ' + round + ' of 3';
 });
-
-function addBot() {
-  socket.emit('addBot', (response) => {
-    if (!response.ok) document.getElementById('lobbyStatus').textContent = response.error;
-  });
-}

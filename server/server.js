@@ -44,14 +44,18 @@ function findCard(room, ownerId, type, index) {
   return room.hands[ownerId][type][Number(index)] ?? null;
 }
 
+// Which role a player has, as a text name
+function roleOf(room, id) {
+  if (id === room.forensicId) return 'Forensic Scientist';
+  if (id === room.murdererId) return 'Murderer';
+  if (id === room.accompliceId) return 'Accomplice';
+  if (room.witnessIds.includes(id)) return 'Witness';
+  return 'Investigator';
+}
+
 // Who had which role, by name (shown on the results screen)
 function rolesByName(room) {
-  return Object.fromEntries(room.players.map(p => [
-    p.name,
-    p.id === room.forensicId ? 'Forensic Scientist'
-      : p.id === room.murdererId ? 'Murderer'
-      : 'Investigator'
-  ]));
+  return Object.fromEntries(room.players.map(p => [p.name, roleOf(room, p.id)]));
 }
 
 // Swap one eligible Scene tile (not Location or Cause) for a new one
@@ -141,9 +145,11 @@ function scheduleBotTurn(room, code) {
 }
 
 io.on('connection', (socket) => {
-    socket.on('createRoom', (payload, callback) => {
+
+  socket.on('createRoom', (payload, callback) => {
     const name = String(payload ?? '').trim();
     if (!name) return callback({ ok: false, error: 'Please enter a name' });
+
     let code;
     do { code = makeCode(); } while (rooms[code]);
 
@@ -159,19 +165,18 @@ io.on('connection', (socket) => {
     io.to(code).emit('lobbyUpdate', lobbyView(rooms[code]));
   });
 
-  
-   socket.on('joinRoom', (payload, callback) => {
+  socket.on('joinRoom', (payload, callback) => {
     const { code, name: rawName } = payload || {};
     const name = String(rawName ?? '').trim();
     if (!name) return callback({ ok: false, error: 'Please enter a name' });
-  const { clue, means } = payload || {};
+
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
     if (room.players.length >= 12) return callback({ ok: false, error: 'Room is full (max 12)' });
     if (nameTaken(room, name)) return callback({ ok: false, error: 'That name is already taken in this room' });
 
-        room.players.push({ id: socket.id, name, ready: false });
+    room.players.push({ id: socket.id, name, ready: false });
     socket.join(code);
     socket.data.code = code;
 
@@ -201,6 +206,7 @@ io.on('connection', (socket) => {
   });
 
   // Host starts the game: assign roles and send each player their private info
+    // Host starts the game: assign roles and send each player their private info
   socket.on('startGame', (callback) => {
     const code = socket.data.code;
     const room = rooms[code];
@@ -213,6 +219,9 @@ io.on('connection', (socket) => {
     const { roles, hands } = setupGame(room.players);
     room.hands = hands;
     room.murdererId = Object.keys(roles).find(id => roles[id] === 'Murderer');
+    room.accompliceId = Object.keys(roles).find(id => roles[id] === 'Accomplice') || null;
+    room.witnessIds = Object.keys(roles).filter(id => roles[id] === 'Witness');
+    room.witnessGuessed = false; // the Murderer gets one guess
     room.forensicId = Object.keys(roles).find(id => roles[id] === 'Forensic Scientist');
     room.board = makeBoard();
     room.turnIndex = 0;   // whose presentation turn it is
@@ -220,9 +229,12 @@ io.on('connection', (socket) => {
     room.round = 1;
     room.scenePool = makeScenePool();
 
+    // Look these up once and reuse them below
+    const murderer = room.players.find(p => p.id === room.murdererId);
+    const accomplice = room.players.find(p => p.id === room.accompliceId);
+
     // A bot Murderer picks its answer right away
     room.solution = null;
-    const murderer = room.players.find(p => p.id === room.murdererId);
     if (murderer.isBot) {
       const hand = hands[room.murdererId];
       const clue = Math.floor(Math.random() * hand.clues.length);
@@ -246,11 +258,18 @@ io.on('connection', (socket) => {
     });
     io.to(code).emit('turnUpdate', { presenterId: room.players[0].id, presenter: room.players[0].name });
 
-    // Private: each player gets only their own role and hand
+    // Private: each player gets only what their role is allowed to know
     room.players.forEach((player) => {
+      const role = roles[player.id];
       io.to(player.id).emit('yourRole', {
-        role: roles[player.id],
-        hand: hands[player.id] || null
+        role,
+        hand: hands[player.id] || null,
+        // The Witness and the Accomplice both learn who the Murderer is
+        murdererName: (role === 'Witness' || role === 'Accomplice') ? murderer.name : null,
+        // Only the Murderer learns who their Accomplice is
+        accompliceId: role === 'Murderer' && accomplice ? accomplice.id : null,
+        accompliceName: role === 'Murderer' && accomplice ? accomplice.name : null,
+        hasWitness: room.witnessIds.length > 0
       });
     });
 
@@ -264,9 +283,8 @@ io.on('connection', (socket) => {
   });
 
   // Only the Forensic Scientist can place a marker, and only one per tile
-    socket.on('placeMarker', (payload, callback) => {
+  socket.on('placeMarker', (payload, callback) => {
     const { tileId, option } = payload || {};
-  const { clue, means } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -285,7 +303,7 @@ io.on('connection', (socket) => {
 
   // Only the Murderer can choose the solution, and only from their own cards
   socket.on('chooseSolution', (payload, callback) => {
-  const { clue, means } = payload || {};
+    const { clue, means } = payload || {};
     const room = rooms[socket.data.code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (socket.id !== room.murdererId) return callback({ ok: false, error: 'Only the Murderer can choose' });
@@ -340,7 +358,7 @@ io.on('connection', (socket) => {
 
   // One accusation per player (not the Forensic Scientist). Both cards must match.
   socket.on('accuse', (payload, callback) => {
-  const { clue, means } = payload || {};
+    const { clue, means } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -360,6 +378,26 @@ io.on('connection', (socket) => {
     const correct = clueCard === room.solution.clue && meansCard === room.solution.means;
 
     if (correct) endGame(room, code, 'Investigators');
+
+    callback({ ok: true, correct });
+  });
+
+  // The Murderer guesses the Witness. Right guess = Murderer wins. One try only.
+  socket.on('guessWitness', (payload, callback) => {
+    const { targetId } = payload || {};
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
+    if (socket.id !== room.murdererId) return callback({ ok: false, error: 'Only the Murderer can guess' });
+    if (!room.solution) return callback({ ok: false, error: 'Lock in your answer first' });
+    if (room.witnessIds.length === 0) return callback({ ok: false, error: 'There is no Witness in this game' });
+    if (room.witnessGuessed) return callback({ ok: false, error: 'You already used your Witness guess' });
+
+    room.witnessGuessed = true;
+    const correct = room.witnessIds.includes(String(targetId));
+
+    if (correct) endGame(room, code, 'Murderer');
 
     callback({ ok: true, correct });
   });
