@@ -11,7 +11,7 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // All rooms, kept in memory
-const rooms = {};
+const rooms = Object.create(null); // no built-in properties, so a code like "constructor" can't match
 const BOT_DELAY = 1500; // ms between bot presentations, so humans can follow
 
 function makeCode() {
@@ -141,7 +141,9 @@ function scheduleBotTurn(room, code) {
 }
 
 io.on('connection', (socket) => {
-  socket.on('createRoom', (name, callback) => {
+    socket.on('createRoom', (payload, callback) => {
+    const name = String(payload ?? '').trim();
+    if (!name) return callback({ ok: false, error: 'Please enter a name' });
     let code;
     do { code = makeCode(); } while (rooms[code]);
 
@@ -158,7 +160,10 @@ io.on('connection', (socket) => {
   });
 
   
-  socket.on('joinRoom', (payload, callback) => {
+   socket.on('joinRoom', (payload, callback) => {
+    const { code, name: rawName } = payload || {};
+    const name = String(rawName ?? '').trim();
+    if (!name) return callback({ ok: false, error: 'Please enter a name' });
   const { clue, means } = payload || {};
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -166,7 +171,7 @@ io.on('connection', (socket) => {
     if (room.players.length >= 12) return callback({ ok: false, error: 'Room is full (max 12)' });
     if (nameTaken(room, name)) return callback({ ok: false, error: 'That name is already taken in this room' });
 
-    room.players.push({ id: socket.id, name, ready: false });
+        room.players.push({ id: socket.id, name, ready: false });
     socket.join(code);
     socket.data.code = code;
 
@@ -259,7 +264,8 @@ io.on('connection', (socket) => {
   });
 
   // Only the Forensic Scientist can place a marker, and only one per tile
-  socket.on('placeMarker', (payload, callback) => {
+    socket.on('placeMarker', (payload, callback) => {
+    const { tileId, option } = payload || {};
   const { clue, means } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
