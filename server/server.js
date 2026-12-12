@@ -217,6 +217,10 @@ io.on('connection', (socket) => {
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
+        // Every tile needs a marker before presentations continue
+    if (room.board.some(tile => tile.marker === null)) {
+      return callback({ ok: false, error: 'The Forensic Scientist must place a marker on every tile first' });
+    }
     if (room.players[room.turnIndex].id !== socket.id) {
       return callback({ ok: false, error: 'It is not your turn' });
     }
