@@ -62,9 +62,10 @@ socket.on('lobbyUpdate', (room) => {
     list.appendChild(li);
   });
 
-  // Only the host sees the Start button
+  // Only the host sees the lobby buttons
   const isHost = room.host === socket.id;
   document.getElementById('startBtn').style.display = isHost ? 'block' : 'none';
+  document.getElementById('addBotBtn').style.display = isHost ? 'block' : 'none';
   document.getElementById('lobbyStatus').textContent =
     room.players.length + ' player(s) joined (minimum 4)';
 });
@@ -280,3 +281,9 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
 socket.on('roundUpdate', ({ round }) => {
   document.getElementById('roundStatus').textContent = 'Round ' + round + ' of 3';
 });
+
+function addBot() {
+  socket.emit('addBot', (response) => {
+    if (!response.ok) document.getElementById('lobbyStatus').textContent = response.error;
+  });
+}

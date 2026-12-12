@@ -2,16 +2,17 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
+const { setupGame, makeBoard, makeScenePool } = require('./gameLogic');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
-const { setupGame, makeBoard, makeScenePool } = require('./gameLogic');
 
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // All rooms, kept in memory
 const rooms = {};
+const BOT_DELAY = 1500; // ms between bot presentations, so humans can follow
 
 function makeCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -26,6 +27,15 @@ function makeCode() {
 function nameTaken(room, name) {
   const wanted = name.trim().toLowerCase();
   return room.players.some(p => p.name.trim().toLowerCase() === wanted);
+}
+
+// Only the information the lobby screen needs. Never send hands or the solution.
+function lobbyView(room) {
+  return {
+    host: room.host,
+    phase: room.phase,
+    players: room.players.map(p => ({ id: p.id, name: p.name, isBot: !!p.isBot }))
+  };
 }
 
 // Find a card in a player's hand, or null if it doesn't exist
@@ -61,6 +71,7 @@ function startNextRound(room, code) {
   io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
   io.to(code).emit('roundUpdate', { round: room.round });
   io.to(code).emit('chatMessage', { name: 'Game', text: `Round ${room.round} begins! A new scene tile appeared.` });
+  placeBotMarkers(room, code);
 }
 
 // End the game and reveal everything
@@ -71,6 +82,62 @@ function endGame(room, code, winner) {
     solution: room.solution || { clue: '(none chosen)', means: '(none chosen)' },
     roles: rolesByName(room)
   });
+}
+
+// True when every tile has a marker
+function allMarked(room) {
+  return room.board.every(tile => tile.marker !== null);
+}
+
+// Move the presentation turn forward. Used by humans and bots alike.
+function advanceTurn(room, code) {
+  room.turnIndex = (room.turnIndex + 1) % room.players.length;
+
+  // turnIndex back at 0 means everyone has presented this round
+  if (room.turnIndex === 0) {
+    if (room.round < 3) {
+      startNextRound(room, code);
+    } else {
+      endGame(room, code, 'Murderer'); // nobody solved it in time
+      return;
+    }
+  }
+
+  const next = room.players[room.turnIndex];
+  io.to(code).emit('turnUpdate', { presenterId: next.id, presenter: next.name });
+}
+
+// If the Forensic Scientist is a bot, it marks any empty tiles automatically
+function placeBotMarkers(room, code) {
+  const forensic = room.players.find(p => p.id === room.forensicId);
+  if (!forensic || !forensic.isBot) return;
+
+  let changed = false;
+  room.board.forEach(tile => {
+    if (tile.marker === null) {
+      tile.marker = Math.floor(Math.random() * tile.options.length);
+      changed = true;
+    }
+  });
+  if (changed) io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
+}
+
+// Bots take presentation turns one at a time, with a short pause.
+// It waits whenever a human has the turn or markers are still missing.
+function scheduleBotTurn(room, code) {
+  if (room.botTimer) return; // already waiting
+
+  room.botTimer = setTimeout(() => {
+    room.botTimer = null;
+    if (!rooms[code] || room.phase !== 'investigation') return;
+
+    const presenter = room.players[room.turnIndex];
+    if (!presenter.isBot) return;   // a human's turn: wait for them
+    if (!allMarked(room)) return;   // Forensic Scientist must mark first
+
+    advanceTurn(room, code);
+    scheduleBotTurn(room, code);    // keep going if the next presenter is a bot too
+  }, BOT_DELAY);
 }
 
 io.on('connection', (socket) => {
@@ -87,10 +154,10 @@ io.on('connection', (socket) => {
     socket.data.code = code; // remember which room this player is in
 
     callback({ ok: true, code });
-    io.to(code).emit('lobbyUpdate', rooms[code]);
+    io.to(code).emit('lobbyUpdate', lobbyView(rooms[code]));
   });
 
-    socket.on('joinRoom', ({ code, name }, callback) => {
+  socket.on('joinRoom', ({ code, name }, callback) => {
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
@@ -102,11 +169,32 @@ io.on('connection', (socket) => {
     socket.data.code = code;
 
     callback({ ok: true });
-    io.to(code).emit('lobbyUpdate', room);
+    io.to(code).emit('lobbyUpdate', lobbyView(room));
+  });
+
+  // Host adds a bot: a fake player the server controls
+  socket.on('addBot', (callback) => {
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.host !== socket.id) return callback({ ok: false, error: 'Only the host can add bots' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
+    if (room.players.length >= 12) return callback({ ok: false, error: 'Room is full (max 12)' });
+
+    const number = room.players.filter(p => p.isBot).length + 1;
+    room.players.push({
+      id: 'bot-' + Math.random().toString(36).slice(2, 10),
+      name: 'Bot ' + number,
+      ready: true,
+      isBot: true
+    });
+
+    callback({ ok: true });
+    io.to(code).emit('lobbyUpdate', lobbyView(room));
   });
 
   // Host starts the game: assign roles and send each player their private info
-    socket.on('startGame', (callback) => {
+  socket.on('startGame', (callback) => {
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -118,16 +206,25 @@ io.on('connection', (socket) => {
     const { roles, hands } = setupGame(room.players);
     room.hands = hands;
     room.murdererId = Object.keys(roles).find(id => roles[id] === 'Murderer');
-    room.solution = null; // filled in when the Murderer chooses
-
-    // Remember who the Forensic Scientist is (the only one allowed to place markers)
     room.forensicId = Object.keys(roles).find(id => roles[id] === 'Forensic Scientist');
     room.board = makeBoard();
-
     room.turnIndex = 0;   // whose presentation turn it is
     room.attempted = {};  // who has used their one accusation
-        room.round = 1;
+    room.round = 1;
     room.scenePool = makeScenePool();
+
+    // A bot Murderer picks its answer right away
+    room.solution = null;
+    const murderer = room.players.find(p => p.id === room.murdererId);
+    if (murderer.isBot) {
+      const hand = hands[room.murdererId];
+      const clue = Math.floor(Math.random() * hand.clues.length);
+      const means = Math.floor(Math.random() * hand.means.length);
+      room.solution = { clue: hand.clues[clue], means: hand.means[means] };
+      io.to(room.forensicId).emit('solutionUpdate', room.solution);
+      io.to(code).emit('chatMessage', { name: 'Game', text: 'The Murderer has locked in the answer.' });
+    }
+
     io.to(code).emit('roundUpdate', { round: 1 });
 
     // Cards are public (as in the board game), so everyone can see them
@@ -153,10 +250,13 @@ io.on('connection', (socket) => {
     // Public: the board is the same for everyone
     io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
 
+    placeBotMarkers(room, code);
+    scheduleBotTurn(room, code);
+
     callback({ ok: true });
   });
 
-    // Only the Forensic Scientist can place a marker, and only one per tile
+  // Only the Forensic Scientist can place a marker, and only one per tile
   socket.on('placeMarker', ({ tileId, option }, callback) => {
     const code = socket.data.code;
     const room = rooms[code];
@@ -171,9 +271,10 @@ io.on('connection', (socket) => {
     tile.marker = option;
     callback({ ok: true });
     io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
+    scheduleBotTurn(room, code); // presentations may now continue
   });
 
-    // Only the Murderer can choose the solution, and only from their own cards
+  // Only the Murderer can choose the solution, and only from their own cards
   socket.on('chooseSolution', ({ clue, means }, callback) => {
     const room = rooms[socket.data.code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
@@ -211,34 +312,19 @@ io.on('connection', (socket) => {
     callback({ ok: true });
   });
 
-    // Only the player whose turn it is can pass the turn
+  // Only the player whose turn it is can pass the turn
   socket.on('nextTurn', (callback) => {
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
-        // Every tile needs a marker before presentations continue
-    if (room.board.some(tile => tile.marker === null)) {
-      return callback({ ok: false, error: 'The Forensic Scientist must place a marker on every tile first' });
-    }
+    if (!allMarked(room)) return callback({ ok: false, error: 'The Forensic Scientist must place a marker on every tile first' });
     if (room.players[room.turnIndex].id !== socket.id) {
       return callback({ ok: false, error: 'It is not your turn' });
     }
 
-    room.turnIndex = (room.turnIndex + 1) % room.players.length;
-
-    // turnIndex back at 0 means everyone has presented this round
-    if (room.turnIndex === 0) {
-      if (room.round < 3) {
-        startNextRound(room, code);
-      } else {
-        endGame(room, code, 'Murderer'); // nobody solved it in time
-        return callback({ ok: true });
-      }
-    }
-
-    const next = room.players[room.turnIndex];
-    io.to(code).emit('turnUpdate', { presenterId: next.id, presenter: next.name });
+    advanceTurn(room, code);
+    scheduleBotTurn(room, code);
     callback({ ok: true });
   });
 
@@ -267,32 +353,37 @@ io.on('connection', (socket) => {
     callback({ ok: true, correct });
   });
 
-     socket.on('disconnect', () => {
+  socket.on('disconnect', () => {
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return;
 
     room.players = room.players.filter(p => p.id !== socket.id);
 
-    if (room.players.length === 0) {
+    // Close the room when no real players are left (bots alone don't keep it open)
+    if (room.players.every(p => p.isBot)) {
+      clearTimeout(room.botTimer);
       delete rooms[code];
       return;
     }
 
-    // If the host leaves, the next player becomes host
-    if (room.host === socket.id) room.host = room.players[0].id;
+    // If the host leaves, the next real player becomes host
+    if (room.host === socket.id) {
+      room.host = room.players.find(p => !p.isBot).id;
+    }
 
     // Keep the turn pointer valid
     if (room.turnIndex >= room.players.length) room.turnIndex = 0;
 
-    io.to(code).emit('lobbyUpdate', room);
+    io.to(code).emit('lobbyUpdate', lobbyView(room));
 
     if (room.phase === 'investigation') {
       const current = room.players[room.turnIndex];
       io.to(code).emit('turnUpdate', { presenterId: current.id, presenter: current.name });
+      scheduleBotTurn(room, code);
     }
   });
-});  // <-- this closes io.on('connection', ...)
+});
 
 const PORT = 3000;
 server.listen(PORT, () => {

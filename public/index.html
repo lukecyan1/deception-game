@@ -52,6 +52,7 @@
     <ul id="playerList" style="list-style: none; padding: 0;"></ul>
     <p id="lobbyStatus"></p>
     <button id="startBtn" onclick="startGame()" style="display: none;">Start Game</button>
+    <button id="addBotBtn" onclick="addBot()" style="display: none;">Add Bot</button>
   </section>
 
   <!-- Secret Role -->
@@ -90,10 +91,11 @@
 
      <!-- Results -->
   <section id="results" class="screen">
-    <h2>Case Closed</h2>
-    <h3 id="winner"></h3>
-    <p id="finalSolution"></p>
-    <div id="finalRoles"></div>
+  <h2>Case Closed</h2>
+  <h3 id="winner"></h3>
+  <p id="finalSolution"></p>
+  <div id="finalRoles"></div>
+  <button onclick="location.reload()">Back to Main Menu</button>
   </section>
   
     <script src="/socket.io/socket.io.js"></script>
