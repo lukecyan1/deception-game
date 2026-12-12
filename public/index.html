@@ -71,8 +71,29 @@
     <div id="chatLog" style="max-height: 200px; overflow-y: auto; text-align: left; max-width: 420px; margin: 12px auto;"></div>
     <input id="chatInput" placeholder="Discuss the clues..." maxlength="200">
     <button onclick="sendChat()">Send</button>
+
+     <div id="turnBox" style="margin-top: 16px;">
+      <p id="turnStatus"></p>
+      <button id="nextTurnBtn" onclick="nextTurn()" style="display: none;">Done presenting</button>
+    </div>
+
+    <div id="accuseBox" style="margin-top: 16px;">
+      <h3>Make your accusation (one try)</h3>
+      <select id="clueAccuse"></select>
+      <select id="meansAccuse"></select>
+      <button onclick="accuse()">Accuse</button>
+      <p id="accuseStatus"></p>
+    </div>
+
   </section>
 
+     <!-- Results -->
+  <section id="results" class="screen">
+    <h2>Case Closed</h2>
+    <h3 id="winner"></h3>
+    <p id="finalSolution"></p>
+    <div id="finalRoles"></div>
+  </section>
   
     <script src="/socket.io/socket.io.js"></script>
   <script src="js/client.js"></script>

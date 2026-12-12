@@ -22,6 +22,12 @@ function makeCode() {
   return code;
 }
 
+// Check if a name is already used in the room (ignores upper/lower case and extra spaces)
+function nameTaken(room, name) {
+  const wanted = name.trim().toLowerCase();
+  return room.players.some(p => p.name.trim().toLowerCase() === wanted);
+}
+
 io.on('connection', (socket) => {
   socket.on('createRoom', (name, callback) => {
     let code;
@@ -39,11 +45,12 @@ io.on('connection', (socket) => {
     io.to(code).emit('lobbyUpdate', rooms[code]);
   });
 
-  socket.on('joinRoom', ({ code, name }, callback) => {
+    socket.on('joinRoom', ({ code, name }, callback) => {
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
     if (room.players.length >= 12) return callback({ ok: false, error: 'Room is full (max 12)' });
+    if (nameTaken(room, name)) return callback({ ok: false, error: 'That name is already taken in this room' });
 
     room.players.push({ id: socket.id, name, ready: false });
     socket.join(code);
@@ -71,6 +78,21 @@ io.on('connection', (socket) => {
     // Remember who the Forensic Scientist is (the only one allowed to place markers)
     room.forensicId = Object.keys(roles).find(id => roles[id] === 'Forensic Scientist');
     room.board = makeBoard();
+
+    room.turnIndex = 0;   // whose presentation turn it is
+    room.attempted = {};  // who has used their one accusation
+
+    // Cards are public (as in the board game), so everyone can see them
+    io.to(code).emit('publicCards', {
+      forensicId: room.forensicId,
+      players: room.players.map(p => ({
+        id: p.id,
+        name: p.name,
+        clues: hands[p.id] ? hands[p.id].clues : [],
+        means: hands[p.id] ? hands[p.id].means : []
+      }))
+    });
+    io.to(code).emit('turnUpdate', { presenterId: room.players[0].id, presenter: room.players[0].name });
 
     // Private: each player gets only their own role and hand
     room.players.forEach((player) => {
@@ -141,19 +163,78 @@ io.on('connection', (socket) => {
     callback({ ok: true });
   });
 
-  socket.on('disconnect', () => {
-    for (const code in rooms) {
-      const room = rooms[code];
-      room.players = room.players.filter(p => p.id !== socket.id);
+    // Only the player whose turn it is can pass the turn
+  socket.on('nextTurn', (callback) => {
+    const room = rooms[socket.data.code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.players[room.turnIndex].id !== socket.id) {
+      return callback({ ok: false, error: 'It is not your turn' });
+    }
 
-      if (room.players.length === 0) {
-        delete rooms[code];
-      } else {
-        io.to(code).emit('lobbyUpdate', room);
-      }
+    room.turnIndex = (room.turnIndex + 1) % room.players.length;
+    const next = room.players[room.turnIndex];
+    io.to(socket.data.code).emit('turnUpdate', { presenterId: next.id, presenter: next.name });
+    callback({ ok: true });
+  });
+
+  // One accusation per player (not the Forensic Scientist). Both cards must match.
+  socket.on('accuse', ({ clue, means }, callback) => {
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
+    if (socket.id === room.forensicId) return callback({ ok: false, error: 'The Forensic Scientist cannot accuse' });
+    if (room.attempted[socket.id]) return callback({ ok: false, error: 'You already used your accusation' });
+    if (!room.solution) return callback({ ok: false, error: 'The Murderer has not locked in yet' });
+
+    // clue and means look like "ownerId|cardIndex"
+    const [clueOwner, clueIndex] = clue.split('|');
+    const [meansOwner, meansIndex] = means.split('|');
+    const clueCard = room.hands[clueOwner] && room.hands[clueOwner].clues[Number(clueIndex)];
+    const meansCard = room.hands[meansOwner] && room.hands[meansOwner].means[Number(meansIndex)];
+    if (!clueCard || !meansCard) return callback({ ok: false, error: 'Invalid card' });
+
+    room.attempted[socket.id] = true;
+    const correct = clueCard === room.solution.clue && meansCard === room.solution.means;
+
+    if (correct) {
+      room.phase = 'results';
+      io.to(code).emit('gameOver', {
+        winner: 'Investigators',
+        solution: room.solution,
+        roles: Object.fromEntries(room.players.map(p => [p.name, p.id === room.forensicId ? 'Forensic Scientist' : p.id === room.murdererId ? 'Murderer' : 'Investigator']))
+      });
+    }
+
+    callback({ ok: true, correct });
+  });
+
+     socket.on('disconnect', () => {
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return;
+
+    room.players = room.players.filter(p => p.id !== socket.id);
+
+    if (room.players.length === 0) {
+      delete rooms[code];
+      return;
+    }
+
+    // If the host leaves, the next player becomes host
+    if (room.host === socket.id) room.host = room.players[0].id;
+
+    // Keep the turn pointer valid
+    if (room.turnIndex >= room.players.length) room.turnIndex = 0;
+
+    io.to(code).emit('lobbyUpdate', room);
+
+    if (room.phase === 'investigation') {
+      const current = room.players[room.turnIndex];
+      io.to(code).emit('turnUpdate', { presenterId: current.id, presenter: current.name });
     }
   });
-});
+});  // <-- this closes io.on('connection', ...)
 
 const PORT = 3000;
 server.listen(PORT, () => {

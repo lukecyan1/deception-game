@@ -212,3 +212,67 @@ socket.on('chatMessage', ({ name, text }) => {
 document.getElementById('chatInput').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') sendChat();
 });
+
+// Everyone sees all Clue and Means cards, so accusation dropdowns get filled here
+socket.on('publicCards', ({ forensicId, players }) => {
+  // The Forensic Scientist has no cards, so they can't accuse
+  document.getElementById('accuseBox').style.display = socket.id === forensicId ? 'none' : 'block';
+
+  const clueSelect = document.getElementById('clueAccuse');
+  const meansSelect = document.getElementById('meansAccuse');
+  clueSelect.innerHTML = '';
+  meansSelect.innerHTML = '';
+
+  players.forEach(player => {
+    player.clues.forEach((card, i) => {
+      clueSelect.appendChild(new Option(player.name + ': ' + card, player.id + '|' + i));
+    });
+    player.means.forEach((card, i) => {
+      meansSelect.appendChild(new Option(player.name + ': ' + card, player.id + '|' + i));
+    });
+  });
+});
+
+socket.on('turnUpdate', ({ presenterId, presenter }) => {
+  document.getElementById('turnStatus').textContent = 'Presenting now: ' + presenter;
+  document.getElementById('nextTurnBtn').style.display = socket.id === presenterId ? 'inline-block' : 'none';
+});
+
+function nextTurn() {
+  socket.emit('nextTurn', (response) => {
+    if (!response.ok) document.getElementById('boardStatus').textContent = response.error;
+  });
+}
+
+function accuse() {
+  const clue = document.getElementById('clueAccuse').value;
+  const means = document.getElementById('meansAccuse').value;
+
+  socket.emit('accuse', { clue, means }, (response) => {
+    const status = document.getElementById('accuseStatus');
+    if (!response.ok) {
+      status.textContent = response.error;
+    } else if (response.correct) {
+      status.textContent = 'Correct! 🎉';
+    } else {
+      status.textContent = 'Wrong! Your accusation is used up.';
+    }
+  });
+}
+
+// Game over: show the winner, the solution, and every role
+socket.on('gameOver', ({ winner, solution, roles }) => {
+  document.getElementById('winner').textContent = winner + ' win!';
+  document.getElementById('finalSolution').textContent =
+    'The solution was: ' + solution.clue + ' + ' + solution.means;
+
+  const rolesDiv = document.getElementById('finalRoles');
+  rolesDiv.innerHTML = '';
+  Object.entries(roles).forEach(([name, role]) => {
+    const p = document.createElement('p');
+    p.textContent = name + ': ' + role;
+    rolesDiv.appendChild(p);
+  });
+
+  showScreen('results');
+});
