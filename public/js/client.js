@@ -98,9 +98,11 @@ socket.on('lobbyUpdate', (room) => {
 });
 
 // Private message: this player's secret role and cards
-socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName }) => {
+socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName, solutionLocked }) => {
   myAccompliceId = accompliceId || null;
   document.getElementById('roleName').textContent = role;
+    // The Murderer cannot open the board until they lock in their answer
+  document.getElementById('boardBtn').disabled = role === 'Murderer' && !solutionLocked;
   const roleImage = document.getElementById('roleImage');
   roleImage.innerHTML = '';
   roleImage.appendChild(makeCardImage('roles', toFileName(role), role));
@@ -246,6 +248,7 @@ function chooseSolution() {
   socket.emit('chooseSolution', { clue, means }, (response) => {
     document.getElementById('solutionStatus').textContent =
       response.ok ? 'Locked in. Keep it secret! 🤫' : response.error;
+    if (response.ok) document.getElementById('boardBtn').disabled = false;
   });
 }
 
@@ -272,6 +275,8 @@ function sendChat() {
 socket.on('chatMessage', ({ name, text }) => {
   const log = document.getElementById('chatLog');
   const line = document.createElement('p');
+  // Game notices get their own look, so players spot them quickly
+  line.className = name === 'Game' ? 'chat-line chat-game' : 'chat-line';
   line.textContent = name + ': ' + text;
   log.appendChild(line);
   log.scrollTop = log.scrollHeight;
@@ -395,7 +400,7 @@ function leaveToMenu() {
 socket.on('finalPhase', () => {
   const log = document.getElementById('chatLog');
   const line = document.createElement('p');
-  line.style.color = '#ffb3d9';
+    line.className = 'chat-line chat-game';
   line.textContent = 'A correct accusation! The Murderer gets one final guess at the Witness.';
   log.appendChild(line);
   log.scrollTop = log.scrollHeight;

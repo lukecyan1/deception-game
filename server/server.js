@@ -199,7 +199,8 @@ function roleView(room, id) {
     murdererName: (role === 'Witness' || role === 'Accomplice') && murderer ? murderer.name : null,
     accompliceId: role === 'Murderer' && accomplice ? accomplice.id : null,
     accompliceName: role === 'Murderer' && accomplice ? accomplice.name : null,
-    hasWitness: room.witnessIds.length > 0
+    hasWitness: room.witnessIds.length > 0,
+    solutionLocked: !!room.solution
   };
 }
 
@@ -391,6 +392,7 @@ io.on('connection', (socket) => {
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (socket.id !== room.forensicId) return callback({ ok: false, error: 'Only the Forensic Scientist can place markers' });
+    if (!room.solution) return callback({ ok: false, error: 'The Murderer must lock in their answer first' });
 
     const tile = room.board.find(t => t.id === tileId);
     if (!tile) return callback({ ok: false, error: 'Unknown tile' });
@@ -460,6 +462,7 @@ io.on('connection', (socket) => {
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase === 'final') return callback({ ok: false, error: "Waiting for the Murderer's final guess" });
     if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
+        if (!room.solution) return callback({ ok: false, error: 'The Murderer must lock in their answer first' });
     if (!allMarked(room)) return callback({ ok: false, error: 'The Forensic Scientist must place a marker on every tile first' });
     if (room.players[room.turnIndex].id !== socket.id) {
       return callback({ ok: false, error: 'It is not your turn' });
