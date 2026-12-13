@@ -676,3 +676,7 @@ function selectPick(cell, kind, value) {
   const slot = document.getElementById('howtoImg' + role.charAt(0).toUpperCase() + role.slice(1));
   if (slot) slot.appendChild(makeCardImage('roles', role + '.webp', role));
 });
+
+socket.on('disconnect', () => {
+  document.getElementById('boardStatus').textContent = '📡 Connection lost. Reconnecting...';
+});
