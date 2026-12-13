@@ -147,3 +147,5 @@ h3 { color: #d8cdf0; }
   font-weight: bold;
   color: #ffd59e;
 }
+
+button:disabled { opacity: 0.4; cursor: not-allowed; }

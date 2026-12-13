@@ -7,6 +7,7 @@ const { setupGame, setupBoard } = require('./gameLogic');
 
 const RECONNECT_GRACE = 2 * 60 * 1000; // keep a game alive for 2 minutes after the last human leaves
 const BOT_DELAY = 1500; // ms between bot presentations, so humans can follow
+const BOT_ACCUSE_CHANCE = 0.25; // chance a bot makes an accusation on its turn
 
 const app = express();
 const server = http.createServer(app);
@@ -139,6 +140,71 @@ function placeBotMarkers(room, code) {
   if (changed) io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
 }
 
+// Shared accusation rules for humans and bots. Returns { ok, correct } or { ok: false, error }.
+// clue and means look like "ownerId|cardIndex".
+function attemptAccusation(room, code, accuserId, clue, means) {
+  if (room.phase === 'final') return { ok: false, error: "Waiting for the Murderer's final guess" };
+  if (room.phase !== 'investigation') return { ok: false, error: 'Game is over' };
+  if (accuserId === room.forensicId) return { ok: false, error: 'The Forensic Scientist cannot accuse' };
+  if (accuserId === room.murdererId) return { ok: false, error: 'The Murderer cannot accuse' };
+  if (room.attempted[accuserId]) return { ok: false, error: 'You already used your accusation' };
+  if (!room.solution) return { ok: false, error: 'The Murderer has not locked in yet' };
+
+  const [clueOwner, clueIndex] = String(clue).split('|');
+  const [meansOwner, meansIndex] = String(means).split('|');
+  const clueCard = findCard(room, clueOwner, 'clues', clueIndex);
+  const meansCard = findCard(room, meansOwner, 'means', meansIndex);
+  if (!clueCard || !meansCard) return { ok: false, error: 'Invalid card' };
+
+  room.attempted[accuserId] = true;
+  const correct = clueCard === room.solution.clue && meansCard === room.solution.means;
+
+  if (correct) {
+    if (room.witnessIds.length === 0) {
+      // No Witness, so the Investigators win right away
+      endGame(room, code, 'Investigators');
+    } else {
+      // The Murderer gets one final guess at the Witness
+      room.phase = 'final';
+      io.to(code).emit('finalPhase');
+      io.to(room.murdererId).emit('finalGuess');
+
+      // Bot Murderer guesses after a short pause
+      const murderer = room.players.find(p => p.id === room.murdererId);
+      if (murderer && murderer.isBot) {
+        setTimeout(() => {
+          if (!rooms[code] || room.phase !== 'final') return;
+          const pick = room.witnessIds[Math.floor(Math.random() * room.witnessIds.length)];
+          resolveWitnessGuess(room, code, pick);
+        }, BOT_DELAY * 2);
+      }
+    }
+  }
+
+  return { ok: true, correct };
+}
+
+// A bot Investigator, Witness or Accomplice sometimes guesses a random pair of cards on its turn.
+// Bots guess at random, so they rarely win, but they make the table feel alive.
+function botMaybeAccuse(room, code, bot) {
+  if (bot.id === room.forensicId || bot.id === room.murdererId) return;
+  if (room.attempted[bot.id]) return;
+  if (Math.random() > BOT_ACCUSE_CHANCE) return;
+
+  // Cards can come from any non-Forensic player except the bot itself
+  const owners = room.players.filter(p => room.hands[p.id] && p.id !== bot.id);
+  if (owners.length === 0) return;
+
+  const randomCard = (type) => {
+    const owner = owners[Math.floor(Math.random() * owners.length)];
+    const index = Math.floor(Math.random() * room.hands[owner.id][type].length);
+    return owner.id + '|' + index;
+  };
+
+  io.to(code).emit('chatMessage', { name: 'Game', text: bot.name + ' made an accusation.' });
+  attemptAccusation(room, code, bot.id, randomCard('clues'), randomCard('means'));
+}
+
 // Bots take presentation turns one at a time, with a short pause.
 // It waits whenever a human has the turn or markers are still missing.
 function scheduleBotTurn(room, code) {
@@ -151,6 +217,9 @@ function scheduleBotTurn(room, code) {
     const presenter = room.players[room.turnIndex];
     if (!presenter.isBot) return;   // a human's turn: wait for them
     if (!allMarked(room)) return;   // Forensic Scientist must mark first
+
+    botMaybeAccuse(room, code, presenter);
+    if (room.phase !== 'investigation') return; // an accusation may have ended the game
 
     advanceTurn(room, code);
     scheduleBotTurn(room, code);    // keep going if the next presenter is a bot too
@@ -462,7 +531,7 @@ io.on('connection', (socket) => {
     if (!room) return callback({ ok: false, error: 'Room not found' });
     if (room.phase === 'final') return callback({ ok: false, error: "Waiting for the Murderer's final guess" });
     if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
-        if (!room.solution) return callback({ ok: false, error: 'The Murderer must lock in their answer first' });
+    if (!room.solution) return callback({ ok: false, error: 'The Murderer must lock in their answer first' });
     if (!allMarked(room)) return callback({ ok: false, error: 'The Forensic Scientist must place a marker on every tile first' });
     if (room.players[room.turnIndex].id !== socket.id) {
       return callback({ ok: false, error: 'It is not your turn' });
@@ -473,53 +542,13 @@ io.on('connection', (socket) => {
     callback({ ok: true });
   });
 
-  // Witness and Accomplice can accuse (and any Investigator). The Murderer and Forensic Scientist cannot.
+  // Witness, Accomplice and Investigators can accuse. The Murderer and Forensic Scientist cannot.
   socket.on('accuse', (payload, callback) => {
     if (typeof callback !== 'function') return;
     const { clue, means } = payload || {};
-    const code = socket.data.code;
-    const room = rooms[code];
+    const room = rooms[socket.data.code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
-    if (room.phase === 'final') return callback({ ok: false, error: "Waiting for the Murderer's final guess" });
-    if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
-    if (socket.id === room.forensicId) return callback({ ok: false, error: 'The Forensic Scientist cannot accuse' });
-    if (socket.id === room.murdererId) return callback({ ok: false, error: 'The Murderer cannot accuse' });
-    if (room.attempted[socket.id]) return callback({ ok: false, error: 'You already used your accusation' });
-    if (!room.solution) return callback({ ok: false, error: 'The Murderer has not locked in yet' });
-
-    // clue and means look like "ownerId|cardIndex"
-    const [clueOwner, clueIndex] = String(clue).split('|');
-    const [meansOwner, meansIndex] = String(means).split('|');
-    const clueCard = findCard(room, clueOwner, 'clues', clueIndex);
-    const meansCard = findCard(room, meansOwner, 'means', meansIndex);
-    if (!clueCard || !meansCard) return callback({ ok: false, error: 'Invalid card' });
-
-    room.attempted[socket.id] = true;
-    const correct = clueCard === room.solution.clue && meansCard === room.solution.means;
-
-    if (correct) {
-      if (room.witnessIds.length === 0) {
-        // No Witness, so the Investigators win right away
-        endGame(room, code, 'Investigators');
-      } else {
-        // The Murderer gets one final guess at the Witness
-        room.phase = 'final';
-        io.to(code).emit('finalPhase');
-        io.to(room.murdererId).emit('finalGuess');
-
-        // Bot Murderer guesses after a short pause
-        const murderer = room.players.find(p => p.id === room.murdererId);
-        if (murderer && murderer.isBot) {
-          setTimeout(() => {
-            if (!rooms[code] || room.phase !== 'final') return;
-            const pick = room.witnessIds[Math.floor(Math.random() * room.witnessIds.length)];
-            resolveWitnessGuess(room, code, pick);
-          }, BOT_DELAY * 2);
-        }
-      }
-    }
-
-    callback({ ok: true, correct });
+    callback(attemptAccusation(room, socket.data.code, socket.id, clue, means));
   });
 
   // The Murderer's one final guess. Only allowed after a correct accusation, and only if there is a Witness.

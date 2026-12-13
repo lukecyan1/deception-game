@@ -101,9 +101,7 @@ socket.on('lobbyUpdate', (room) => {
 socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName, solutionLocked }) => {
   myAccompliceId = accompliceId || null;
   document.getElementById('roleName').textContent = role;
-    // The Murderer cannot open the board until they lock in their answer
-  document.getElementById('boardBtn').disabled = role === 'Murderer' && !solutionLocked;
-  const roleImage = document.getElementById('roleImage');
+    const roleImage = document.getElementById('roleImage');
   roleImage.innerHTML = '';
   roleImage.appendChild(makeCardImage('roles', toFileName(role), role));
 
@@ -137,17 +135,19 @@ socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName,
 
   if (role === 'Murderer' && hand) showMurdererChoice(hand);
 
+  // The Murderer must lock in an answer before the board opens
+  const mustLock = role === 'Murderer' && !solutionLocked;
+  document.getElementById('boardBtn').disabled = mustLock;
+  document.getElementById('lockNote').textContent = mustLock
+    ? '🔒 Murderer: lock in your secret answer first. The board opens after that.'
+    : '';
+
   // The Murderer and Forensic Scientist cannot accuse
   document.getElementById('accuseBox').style.display =
     (role === 'Murderer' || role === 'Forensic Scientist') ? 'none' : 'block';
 
   showScreen('role');
 });
-
-// Turn a card name into a file name: "Baseball Bat" -> "baseball-bat.webp"
-function toFileName(cardName) {
-  return cardName.toLowerCase().replace(/\s+/g, '-') + '.webp';
-}
 
 // Show a title and a row of cards, each with its image and name
 function showCards(title, cards, folder) {
@@ -248,7 +248,10 @@ function chooseSolution() {
   socket.emit('chooseSolution', { clue, means }, (response) => {
     document.getElementById('solutionStatus').textContent =
       response.ok ? 'Locked in. Keep it secret! 🤫' : response.error;
-    if (response.ok) document.getElementById('boardBtn').disabled = false;
+    if (response.ok) {
+      document.getElementById('boardBtn').disabled = false;
+      document.getElementById('lockNote').textContent = '✅ Answer locked. You can open the board now.';
+    }
   });
 }
 
@@ -461,4 +464,9 @@ function makeCardImage(folder, fileName, altText) {
   wrap.appendChild(img);
   wrap.appendChild(fallback);
   return wrap;
+}
+
+// Turn a card name into a file name: "Baseball Bat" -> "baseball-bat.webp"
+function toFileName(cardName) {
+  return cardName.toLowerCase().replace(/\s+/g, '-') + '.webp';
 }
