@@ -629,3 +629,9 @@ function selectPick(grid, cell, kind, value) {
   if (kind === 'clue') pickedClue = value;
   else pickedMeans = value;
 }
+
+// Fill the How to Play role pictures (each one falls back if the image is missing)
+['forensic', 'murderer', 'investigator', 'witness', 'accomplice'].forEach(role => {
+  const slot = document.getElementById('howtoImg' + role.charAt(0).toUpperCase() + role.slice(1));
+  if (slot) slot.appendChild(makeCardImage('roles', role + '.webp', role));
+});

@@ -38,10 +38,71 @@
     <button onclick="showScreen('menu')">Back</button>
   </section>
 
-  <!-- How to Play -->
+    <!-- How to Play -->
   <section id="howto" class="screen">
     <h2>How to Play</h2>
-    <p>A Forensic Scientist guides the investigators with scene clues. The Murderer hides the real Clue and Means. Find both before the final presentation!</p>
+
+    <div class="howto-box">
+      <h3>🎯 The goal</h3>
+      <p>Investigators find the secret <strong>Clue card</strong> (the weapon) and <strong>Means card</strong> (the victim's item). The Murderer wins if nobody finds them in time.</p>
+    </div>
+
+    <h3>🎭 The roles</h3>
+
+    <div class="role-intro">
+      <div id="howtoImgForensic" class="role-intro-img"></div>
+      <div>
+        <h3>Forensic Scientist</h3>
+        <p>Knows the secret answer. Places one marker on each board tile to give hints. No cards, and no chat.</p>
+      </div>
+    </div>
+
+    <div class="role-intro">
+      <div id="howtoImgMurderer" class="role-intro-img"></div>
+      <div>
+        <h3>Murderer</h3>
+        <p>Secretly picks one Clue card and one Means card as the answer. Cannot accuse. Gets one final guess if someone correctly accuses and there is a Witness.</p>
+      </div>
+    </div>
+
+    <div class="role-intro">
+      <div id="howtoImgInvestigator" class="role-intro-img"></div>
+      <div>
+        <h3>Investigator</h3>
+        <p>Talks with others, watches the markers, and tries to work out the answer. Can make one accusation.</p>
+      </div>
+    </div>
+
+    <div class="role-intro">
+      <div id="howtoImgWitness" class="role-intro-img"></div>
+      <div>
+        <h3>Witness (7+ players)</h3>
+        <p>Knows who the Murderer is, but not their cards. Can make one accusation. Watch out: if the Murderer guesses you right, the Murderer wins.</p>
+      </div>
+    </div>
+
+    <div class="role-intro">
+      <div id="howtoImgAccomplice" class="role-intro-img"></div>
+      <div>
+        <h3>Accomplice (7+ players)</h3>
+        <p>Knows who the Murderer is, but not their cards. Can make one accusation, which can help hide the Murderer.</p>
+      </div>
+    </div>
+
+    <div class="howto-box">
+      <h3>🔍 How a round works</h3>
+      <p>1. The Murderer locks in the answer first.</p>
+      <p>2. The Forensic Scientist places one marker on every board tile.</p>
+      <p>3. Everyone takes a turn. Click <strong>Done presenting</strong> when it's your turn.</p>
+      <p>4. There are 3 rounds. One scene tile is swapped after rounds 1 and 2.</p>
+    </div>
+
+    <div class="howto-box">
+      <h3>⚖️ Accusing</h3>
+      <p>Tap one Clue card and one Means card, then press <strong>Accuse</strong>. You get one try. A correct accusation wins, unless there is a Witness.</p>
+      <p>If there is a Witness and someone is right, the Murderer gets one final guess at which player is the Witness. A right guess means the Murderer wins.</p>
+    </div>
+
     <button onclick="showScreen('menu')">Back</button>
   </section>
 
