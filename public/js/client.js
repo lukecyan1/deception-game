@@ -65,11 +65,9 @@ function addBot() {
   });
 }
 
-// Update the player list whenever the room changes
 // Update the player list whenever the room changes (lobby and board)
 socket.on('lobbyUpdate', (room) => {
-  // Build the list of names once, then show it in both places
-    const names = room.players.map(player => {
+  const names = room.players.map(player => {
     const you = player.id === socket.id ? ' (you)' : '';
     const crown = player.id === room.host ? ' 👑' : '';
     const bot = player.isBot ? ' 🤖' : '';
@@ -104,15 +102,14 @@ socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName 
   myAccompliceId = accompliceId || null;
   document.getElementById('roleName').textContent = role;
 
-    const cardsDiv = document.getElementById('cards');
+  const cardsDiv = document.getElementById('cards');
   cardsDiv.innerHTML = '';
-  cardsDiv.appendChild(makeCardImage('clues', 'clue-1.webp', 'Clue 1')); // temporary test
 
   if (!hand) {
     cardsDiv.textContent = 'You know the solution. Guide the investigators with scene clues.';
   } else {
-    showCards('Clue cards', hand.clues);
-    showCards('Means cards', hand.means);
+    showCards('Clue cards', hand.clues, 'clues');
+    showCards('Means cards', hand.means, 'means');
   }
 
   // Witness and Accomplice both know who the Murderer is
@@ -142,21 +139,36 @@ socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName 
   showScreen('role');
 });
 
-// Show a title and a list of card names
-function showCards(title, cards) {
+// Turn a card name into a file name: "Baseball Bat" -> "baseball-bat.webp"
+function toFileName(cardName) {
+  return cardName.toLowerCase().replace(/\s+/g, '-') + '.webp';
+}
+
+// Show a title and a row of cards, each with its image and name
+function showCards(title, cards, folder) {
   const cardsDiv = document.getElementById('cards');
 
   const heading = document.createElement('h3');
   heading.textContent = title;
   cardsDiv.appendChild(heading);
 
-  const ul = document.createElement('ul');
+  const row = document.createElement('div');
+  row.className = 'card-row';
+
   cards.forEach(card => {
-    const li = document.createElement('li');
-    li.textContent = card;
-    ul.appendChild(li);
+    const item = document.createElement('div');
+    item.className = 'card-item';
+    item.appendChild(makeCardImage(folder, toFileName(card), card));
+
+    const name = document.createElement('p');
+    name.className = 'card-name';
+    name.textContent = card;
+    item.appendChild(name);
+
+    row.appendChild(item);
   });
-  cardsDiv.appendChild(ul);
+
+  cardsDiv.appendChild(row);
 }
 
 // Draw the board whenever the server sends an update
@@ -233,7 +245,6 @@ function chooseSolution() {
       response.ok ? 'Locked in. Keep it secret! 🤫' : response.error;
   });
 }
-
 
 // Only the Forensic Scientist receives this
 socket.on('solutionUpdate', ({ clue, means }) => {
