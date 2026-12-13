@@ -104,8 +104,9 @@ socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName 
   myAccompliceId = accompliceId || null;
   document.getElementById('roleName').textContent = role;
 
-  const cardsDiv = document.getElementById('cards');
+    const cardsDiv = document.getElementById('cards');
   cardsDiv.innerHTML = '';
+  cardsDiv.appendChild(makeCardImage('clues', 'clue-1.webp', 'Clue 1')); // temporary test
 
   if (!hand) {
     cardsDiv.textContent = 'You know the solution. Guide the investigators with scene clues.';
@@ -389,4 +390,39 @@ function guessWitness() {
     }
     // Right or wrong, the game ends and the results screen shows the winner
   });
+}
+
+// Build a card image with a fallback and its own retry button.
+// If the image fails, the card text stays visible and only this image reloads.
+function makeCardImage(folder, fileName, altText) {
+  const wrap = document.createElement('div');
+  wrap.className = 'card-image';
+
+  const img = document.createElement('img');
+  img.alt = altText;
+  img.src = `images/${folder}/${fileName}`;
+
+  const fallback = document.createElement('div');
+  fallback.className = 'image-fallback';
+  fallback.style.display = 'none';
+  fallback.innerHTML = '<span>🖼️ No image yet</span>';
+
+  const retry = document.createElement('button');
+  retry.className = 'retry-btn';
+  retry.textContent = '🔄 Reload image';
+  retry.onclick = () => {
+    fallback.style.display = 'none';
+    img.style.display = 'block';
+    img.src = `images/${folder}/${fileName}?retry=${Date.now()}`; // only this image
+  };
+
+  img.onerror = () => {
+    img.style.display = 'none';
+    fallback.style.display = 'flex';
+  };
+
+  fallback.appendChild(retry);
+  wrap.appendChild(img);
+  wrap.appendChild(fallback);
+  return wrap;
 }
