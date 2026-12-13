@@ -101,6 +101,9 @@ socket.on('lobbyUpdate', (room) => {
 socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName }) => {
   myAccompliceId = accompliceId || null;
   document.getElementById('roleName').textContent = role;
+  const roleImage = document.getElementById('roleImage');
+  roleImage.innerHTML = '';
+  roleImage.appendChild(makeCardImage('roles', toFileName(role), role));
 
   const cardsDiv = document.getElementById('cards');
   cardsDiv.innerHTML = '';
@@ -302,8 +305,17 @@ socket.on('publicCards', ({ forensicId, players }) => {
 });
 
 socket.on('turnUpdate', ({ presenterId, presenter }) => {
-  document.getElementById('turnStatus').textContent = 'Presenting now: ' + presenter;
-  document.getElementById('nextTurnBtn').style.display = socket.id === presenterId ? 'inline-block' : 'none';
+  const isMyTurn = socket.id === presenterId;
+  const box = document.getElementById('turnBox');
+
+  // Highlight the whole turn box when it's your turn
+  box.classList.toggle('my-turn', isMyTurn);
+
+  document.getElementById('turnStatus').textContent = isMyTurn
+    ? '🎯 It\'s your turn to present!'
+    : '🕐 Waiting for ' + presenter + ' to present...';
+
+  document.getElementById('nextTurnBtn').style.display = isMyTurn ? 'inline-block' : 'none';
 });
 
 function nextTurn() {
@@ -329,6 +341,7 @@ function accuse() {
 }
 
 // Game over: show the winner, the solution, and every role
+// Game over: show the winner, the solution, and every role with its picture
 socket.on('gameOver', ({ winner, solution, roles }) => {
   document.getElementById('winner').textContent = winner + ' win!';
   document.getElementById('finalSolution').textContent =
@@ -336,10 +349,17 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
 
   const rolesDiv = document.getElementById('finalRoles');
   rolesDiv.innerHTML = '';
+
   Object.entries(roles).forEach(([name, role]) => {
-    const p = document.createElement('p');
-    p.textContent = name + ': ' + role;
-    rolesDiv.appendChild(p);
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    row.appendChild(makeCardImage('roles', toFileName(role), role));
+
+    const text = document.createElement('p');
+    text.textContent = name + ': ' + role;
+    row.appendChild(text);
+
+    rolesDiv.appendChild(row);
   });
 
   showScreen('results');

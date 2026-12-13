@@ -55,3 +55,52 @@ button:hover { background: #3d3560; }
 .card-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 12px; }
 .card-item { width: 120px; }
 .card-name { font-size: 14px; margin: 4px 0; font-weight: bold; }
+
+#finalRoles { max-width: 320px; margin: 16px auto; text-align: left; }
+
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.result-row .card-image {
+  flex-shrink: 0;
+  width: 80px;
+  height: 100px;
+  margin: 0;
+}
+
+.result-row .image-fallback {
+  font-size: 10px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.result-row .retry-btn {
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+.result-row p {
+  margin: 0;
+  text-align: left;
+  font-size: 16px;
+}
+
+.tile-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tile-options .option { min-width: 0; margin: 0; padding: 8px 6px; font-size: 13px; }
+.tile-options .option.picked { background: #6b3f7a; border-color: #ffb3d9; font-weight: bold; }
+.tile-key { border-color: #ffb3d9; box-shadow: 0 0 8px rgba(255, 179, 217, 0.4); }
+.tile-key h3 { color: #ffb3d9; }
+
+#roleImage { display: flex; justify-content: center; }
+#roleImage .card-image { width: 160px; height: 200px; }
+
+#turnBox { border: 1px solid #3d3560; border-radius: 10px; padding: 10px; transition: all 0.3s; }
+#turnBox.my-turn {
+  border: 2px solid #ffb3d9;
+  background: #2d2846;
+  box-shadow: 0 0 12px rgba(255, 179, 217, 0.4);
+}
