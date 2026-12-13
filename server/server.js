@@ -3,7 +3,7 @@ const http = require('http');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const { Server } = require('socket.io');
-const { setupGame, makeBoard, makeScenePool } = require('./gameLogic');
+const { setupGame, setupBoard } = require('./gameLogic');
 
 const RECONNECT_GRACE = 2 * 60 * 1000; // keep a game alive for 2 minutes after the last human leaves
 const BOT_DELAY = 1500; // ms between bot presentations, so humans can follow
@@ -341,11 +341,12 @@ io.on('connection', (socket) => {
     room.witnessIds = Object.keys(roles).filter(id => roles[id] === 'Witness');
     room.witnessGuessed = false;
     room.forensicId = Object.keys(roles).find(id => roles[id] === 'Forensic Scientist');
-    room.board = makeBoard();
     room.turnIndex = 0;   // whose presentation turn it is
     room.attempted = {};  // who has used their one accusation
     room.round = 1;
-    room.scenePool = makeScenePool();
+    const { board, pool } = setupBoard();
+    room.board = board;
+    room.scenePool = pool;
 
     // Look these up once and reuse them below
     const murderer = room.players.find(p => p.id === room.murdererId);

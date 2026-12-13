@@ -22,6 +22,55 @@ const MEANS_POOL = [
   'Perfume Bottle', 'Money Clip', 'Business Card', 'Ticket Stub', 'Cufflinks', 'Walking Stick'
 ];
 
+// 12 categories, each with exactly 6 fixed options
+const CATEGORY_POOL = {
+  cause: ['Drowning', 'Blood Loss', 'Poisoning', 'Strangulation', 'Blunt Force Trauma', 'Stab Wound'],
+  location: ['Office', 'Garden', 'Bedroom', 'Kitchen', 'Parking Lot', 'Swimming Pool'],
+  time: ['Early Morning', 'Afternoon', 'Evening', 'Night', 'Midnight', 'Before Dawn'],
+  relationship: ['Friend', 'Colleague', 'Family Member', 'Neighbour', 'Stranger', 'Ex-Partner'],
+  circumstances: ['Alone', 'Crowded', 'Isolated', 'During a Party', 'Locked Room', 'Power Cut'],
+  weather: ['Sunny', 'Rainy', 'Stormy', 'Foggy', 'Snowing', 'Windy'],
+  activity: ['Reading', 'Cooking', 'Jogging', 'Working Late', 'Watching TV', 'Shopping'],
+  transport: ['Car', 'Bicycle', 'Bus', 'Train', 'Motorbike', 'On Foot'],
+  job: ['Teacher', 'Engineer', 'Chef', 'Nurse', 'Lawyer', 'Driver'],
+  season: ['Spring', 'Summer', 'Autumn', 'Winter', 'Monsoon', 'Dry Season'],
+  mood: ['Calm', 'Angry', 'Scared', 'Happy', 'Anxious', 'Drunk'],
+  sound: ['Scream', 'Silence', 'Argument', 'Music', 'Dog Barking', 'Glass Breaking']
+};
+
+const TITLES = {
+  cause: 'Cause of Death',
+  location: 'Location of Crime',
+  time: 'Time',
+  relationship: 'Relationship',
+  circumstances: 'Circumstances',
+  weather: 'Weather',
+  activity: 'Last Activity',
+  transport: 'Transport',
+  job: 'Victim\'s Job',
+  season: 'Season',
+  mood: 'Victim\'s Mood',
+  sound: 'Sound Heard'
+};
+
+function makeTile(key) {
+  return { id: key, title: TITLES[key], options: [...CATEGORY_POOL[key]], marker: null };
+}
+
+// Pick the board: Cause and Location always, plus 4 random others.
+// The other 6 categories become reserve tiles for the Round 2 and 3 swaps.
+function setupBoard() {
+  const keys = Object.keys(CATEGORY_POOL);
+  const others = shuffle(keys.filter(k => k !== 'cause' && k !== 'location'));
+  const boardKeys = ['cause', 'location', ...others.slice(0, 4)];
+  const reserveKeys = others.slice(4);
+
+  return {
+    board: boardKeys.map(makeTile),
+    pool: reserveKeys.map(makeTile)
+  };
+}
+
 // Shuffle an array (Fisher-Yates): returns a new, mixed-up copy
 function shuffle(array) {
   const arr = [...array];
@@ -70,30 +119,4 @@ function setupGame(players) {
   return { roles, hands };
 }
 
-// Build the board: Location of Crime, Cause of Death, and 4 Scene tiles
-// Each tile has 6 options. marker is the chosen option index, or null.
-function makeBoard() {
-  const tiles = [
-    { id: 'location', title: 'Location of Crime', options: makeDeck('Place', 6), marker: null },
-    { id: 'cause', title: 'Cause of Death', options: makeDeck('Cause', 6), marker: null }
-  ];
-
-  for (let i = 1; i <= 4; i++) {
-    tiles.push({ id: 'scene' + i, title: 'Scene Tile ' + i, options: makeDeck('Detail', 6), marker: null });
-  }
-
-  return tiles;
-}
-
-// Extra Scene tiles that replace old ones in rounds 2 and 3
-function makeScenePool() {
-  const tiles = Array.from({ length: 8 }, (_, i) => ({
-    id: 'extra' + (i + 1),
-    title: 'Extra Scene ' + (i + 1),
-    options: makeDeck('Extra ' + (i + 1), 6),
-    marker: null
-  }));
-  return shuffle(tiles);
-}
-
-module.exports = { setupGame, makeBoard, makeScenePool };
+module.exports = { setupGame, setupBoard };
