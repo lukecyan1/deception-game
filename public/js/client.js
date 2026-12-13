@@ -1,6 +1,8 @@
 const socket = io();
 let allPlayers = []; // filled in when the game starts
+let isHostNow = false; // true when this tab is the host
 let myAccompliceId = null; // only the Murderer gets this
+let solutionKnown = false; // true once the answer is locked, so markers can be placed
 
 // Shows one screen and hides the others
 function showScreen(id) {
@@ -66,31 +68,41 @@ function addBot() {
 }
 
 // Update the player list whenever the room changes (lobby and board)
+// Update the player list whenever the room changes (lobby and board)
 socket.on('lobbyUpdate', (room) => {
-  const names = room.players.map(player => {
-    const you = player.id === socket.id ? ' (you)' : '';
-    const crown = player.id === room.host ? ' 👑' : '';
-    const bot = player.isBot ? ' 🤖' : '';
-    return { text: player.name + you + crown + bot };
-  });
-
+   isHostNow = room.host === socket.id;
   const lobbyList = document.getElementById('playerList');
   const boardList = document.getElementById('boardPlayers');
   lobbyList.innerHTML = '';
   boardList.innerHTML = '';
 
-  names.forEach(item => {
+  const isHost = room.host === socket.id;
+
+  room.players.forEach(player => {
+    const you = player.id === socket.id ? ' (you)' : '';
+    const crown = player.id === room.host ? ' 👑' : '';
+    const bot = player.isBot ? ' 🤖' : '';
+    const text = player.name + you + crown + bot;
+
+    // Lobby list: the host gets a remove button next to every other player
     const li1 = document.createElement('li');
-    li1.textContent = item.text;
+    li1.textContent = text;
+    if (isHost && player.id !== socket.id) {
+      const kick = document.createElement('button');
+      kick.className = 'kick-btn';
+      kick.textContent = '✖ Remove';
+      kick.onclick = () => kickPlayer(player.id);
+      li1.appendChild(kick);
+    }
     lobbyList.appendChild(li1);
 
+    // Board list: names only
     const li2 = document.createElement('li');
-    li2.textContent = item.text;
+    li2.textContent = text;
     boardList.appendChild(li2);
   });
 
   // Only the host sees the lobby buttons
-  const isHost = room.host === socket.id;
   document.getElementById('startBtn').style.display = isHost ? 'block' : 'none';
   document.getElementById('addBotBtn').style.display = isHost ? 'block' : 'none';
   document.getElementById('lobbyStatus').textContent =
@@ -100,6 +112,7 @@ socket.on('lobbyUpdate', (room) => {
 // Private message: this player's secret role and cards
 socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName, solutionLocked }) => {
   myAccompliceId = accompliceId || null;
+    solutionKnown = !!solutionLocked;
   document.getElementById('roleName').textContent = role;
     const roleImage = document.getElementById('roleImage');
   roleImage.innerHTML = '';
@@ -177,35 +190,55 @@ function showCards(title, cards, folder) {
 }
 
 // Draw the board whenever the server sends an update
+let lastBoard = null; // remembered so the board can be redrawn
+
+// Draw the board whenever the server sends an update
 socket.on('boardUpdate', ({ forensicId, tiles }) => {
+  lastBoard = { forensicId, tiles };
+  drawBoard(forensicId, tiles);
+});
+
+function drawBoard(forensicId, tiles) {
   const div = document.getElementById('tiles');
   div.innerHTML = '';
   const isForensic = socket.id === forensicId;
 
   tiles.forEach(tile => {
     const box = document.createElement('div');
-    box.className = 'tile';
+    box.className = tile.id === 'cause' ? 'tile tile-key' : 'tile';
 
     const title = document.createElement('h3');
     title.textContent = tile.title;
     box.appendChild(title);
 
+    const grid = document.createElement('div');
+    grid.className = 'tile-options';
+
     tile.options.forEach((option, i) => {
       const btn = document.createElement('button');
-      btn.textContent = option + (tile.marker === i ? ' 📍' : '');
-      // Only the Forensic Scientist can click, and only on unmarked tiles
-      btn.disabled = !isForensic || tile.marker !== null;
+      const picked = tile.marker === i;
+      btn.className = picked ? 'option picked' : 'option';
+      btn.textContent = (picked ? '📍 ' : '') + option;
+      // Clickable only for the Forensic Scientist, on unmarked tiles, after the answer is locked
+      btn.disabled = !isForensic || tile.marker !== null || !solutionKnown;
       btn.onclick = () => placeMarker(tile.id, i);
-      box.appendChild(btn);
+      grid.appendChild(btn);
     });
 
+    box.appendChild(grid);
     div.appendChild(box);
   });
 
-  document.getElementById('boardStatus').textContent = isForensic
-    ? 'You are the Forensic Scientist. Place one marker on each tile.'
-    : 'Watch the markers and discuss the clues.';
-});
+  let status;
+  if (!isForensic) {
+    status = 'Watch the markers and discuss the clues.';
+  } else if (!solutionKnown) {
+    status = '🔒 Waiting for the Murderer to lock in their answer.';
+  } else {
+    status = 'You are the Forensic Scientist. Place one marker on each tile.';
+  }
+  document.getElementById('boardStatus').textContent = status;
+}
 
 function placeMarker(tileId, option) {
   socket.emit('placeMarker', { tileId, option }, (response) => {
@@ -256,9 +289,13 @@ function chooseSolution() {
 }
 
 // Only the Forensic Scientist receives this
+// Only the Forensic Scientist receives this, and it means the answer is locked
 socket.on('solutionUpdate', ({ clue, means }) => {
+  solutionKnown = true;
   document.getElementById('secretSolution').textContent =
     'Secret solution: ' + clue + ' + ' + means;
+  // Redraw the board so the marker buttons become clickable
+  if (lastBoard) drawBoard(lastBoard.forensicId, lastBoard.tiles);
 });
 
 function sendChat() {
@@ -370,6 +407,8 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
     rolesDiv.appendChild(row);
   });
 
+      const playAgainBtn = document.getElementById('playAgainBtn');
+  if (playAgainBtn) playAgainBtn.style.display = isHostNow ? 'block' : 'none';
   showScreen('results');
 });
 
@@ -470,3 +509,56 @@ function makeCardImage(folder, fileName, altText) {
 function toFileName(cardName) {
   return cardName.toLowerCase().replace(/\s+/g, '-') + '.webp';
 }
+
+// Host removes a bot or player from the lobby
+function kickPlayer(id) {
+  socket.emit('kickPlayer', { id }, (response) => {
+    if (!response.ok) document.getElementById('lobbyStatus').textContent = response.error;
+  });
+}
+
+// Any player in the lobby can leave the room
+function leaveRoom() {
+  socket.emit('leaveRoom', (response) => {
+    sessionStorage.clear();
+    location.reload();
+  });
+}
+
+// The host removed this player: forget the room and go back to the menu
+socket.on('kicked', () => {
+  sessionStorage.clear();
+  location.reload();
+});
+
+// The host starts a rematch in the same lobby
+function playAgain() {
+  socket.emit('playAgain', (response) => {
+    if (!response.ok) document.getElementById('finalSolution').textContent = response.error;
+  });
+}
+
+// Everyone returns to the lobby with the same players
+socket.on('backToLobby', () => {
+  solutionKnown = false;
+  lastBoard = null;
+  allPlayers = [];
+  myAccompliceId = null;
+
+  document.getElementById('tiles').innerHTML = '';
+  document.getElementById('chatLog').innerHTML = '';
+  document.getElementById('cards').innerHTML = '';
+  document.getElementById('roleImage').innerHTML = '';
+  document.getElementById('finalRoles').innerHTML = '';
+  document.getElementById('finalGuessBox').style.display = 'none';
+  document.getElementById('secretSolution').textContent = '';
+  document.getElementById('turnStatus').textContent = '';
+  document.getElementById('roundStatus').textContent = '';
+  document.getElementById('boardStatus').textContent = '';
+  document.getElementById('accuseStatus').textContent = '';
+  document.getElementById('guessStatus').textContent = '';
+  document.getElementById('winner').textContent = '';
+  document.getElementById('finalSolution').textContent = '';
+
+  showScreen('lobby');
+});

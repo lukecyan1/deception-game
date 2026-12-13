@@ -149,3 +149,18 @@ h3 { color: #d8cdf0; }
 }
 
 button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Phone screens */
+@media (max-width: 480px) {
+  body { font-size: 16px; }
+  .screen { padding: 12px; }
+  button { min-width: 0; width: 90%; padding: 12px 8px; }
+  .tile-options { grid-template-columns: repeat(2, 1fr); }
+  .tile-options .option { font-size: 12px; }
+  #chatInput { width: 85%; }
+  .card-item { width: 100px; }
+  .card-image { width: 100px; height: 130px; }
+  #roleImage .card-image { width: 130px; height: 165px; }
+}
+
+.kick-btn { display: inline-block; min-width: 0; width: auto; margin: 0 0 0 8px; padding: 2px 8px; font-size: 12px; }

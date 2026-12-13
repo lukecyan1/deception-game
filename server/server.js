@@ -304,6 +304,39 @@ function resolveWitnessGuess(room, code, targetId) {
   return correct;
 }
 
+// Put the room back in the lobby for a rematch. Same room code, same players.
+function resetRoomForRematch(room, code) {
+  clearTimeout(room.botTimer);
+  clearTimeout(room.cleanupTimer);
+  room.botTimer = null;
+
+  // Humans who disconnected during the game are dropped. Bots stay.
+  room.players = room.players.filter(p => p.isBot || p.connected !== false);
+
+  // Make sure someone is still host
+  if (!room.players.find(p => p.id === room.host)) {
+    const firstHuman = room.players.find(p => !p.isBot);
+    if (firstHuman) room.host = firstHuman.id;
+  }
+
+  room.phase = 'lobby';
+  room.hands = {};
+  room.board = [];
+  room.scenePool = [];
+  room.solution = null;
+  room.murdererId = null;
+  room.accompliceId = null;
+  room.forensicId = null;
+  room.witnessIds = [];
+  room.witnessGuessed = false;
+  room.attempted = {};
+  room.turnIndex = 0;
+  room.round = 1;
+
+  io.to(code).emit('backToLobby');
+  io.to(code).emit('lobbyUpdate', lobbyView(room));
+}
+
 io.on('connection', (socket) => {
 
   socket.on('createRoom', (payload, callback) => {
@@ -388,6 +421,60 @@ io.on('connection', (socket) => {
       ready: true,
       isBot: true
     });
+
+    callback({ ok: true });
+    io.to(code).emit('lobbyUpdate', lobbyView(room));
+  });
+
+    // Host removes a bot or a player from the lobby
+  socket.on('kickPlayer', (payload, callback) => {
+    if (typeof callback !== 'function') return;
+    const { id } = payload || {};
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.host !== socket.id) return callback({ ok: false, error: 'Only the host can remove players' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'Game already started' });
+    if (id === socket.id) return callback({ ok: false, error: "You can't remove yourself" });
+
+    const target = room.players.find(p => p.id === id);
+    if (!target) return callback({ ok: false, error: 'Player not found' });
+
+    room.players = room.players.filter(p => p.id !== id);
+
+    // Tell a removed human, and take them out of the room
+    if (!target.isBot) {
+      const targetSocket = io.sockets.sockets.get(id);
+      io.to(id).emit('kicked');
+      if (targetSocket) {
+        targetSocket.leave(code);
+        targetSocket.data.code = null;
+      }
+    }
+
+    callback({ ok: true });
+    io.to(code).emit('lobbyUpdate', lobbyView(room));
+  });
+
+  // A player in the lobby leaves on their own
+  socket.on('leaveRoom', (callback) => {
+    if (typeof callback !== 'function') return;
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase !== 'lobby') return callback({ ok: false, error: 'You cannot leave during a game' });
+
+    room.players = room.players.filter(p => p.id !== socket.id);
+    socket.leave(code);
+    socket.data.code = null;
+
+    if (room.players.every(p => p.isBot)) {
+      delete rooms[code];
+      return callback({ ok: true });
+    }
+
+    // If the host leaves, the next real player becomes host
+    if (room.host === socket.id) room.host = room.players.find(p => !p.isBot).id;
 
     callback({ ok: true });
     io.to(code).emit('lobbyUpdate', lobbyView(room));
@@ -564,6 +651,19 @@ io.on('connection', (socket) => {
 
     const correct = resolveWitnessGuess(room, code, targetId);
     callback({ ok: true, correct });
+  });
+
+    // The host starts a rematch in the same room
+  socket.on('playAgain', (callback) => {
+    if (typeof callback !== 'function') return;
+    const code = socket.data.code;
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase !== 'results') return callback({ ok: false, error: 'The game is not over yet' });
+    if (room.host !== socket.id) return callback({ ok: false, error: 'Only the host can start a new game' });
+
+    resetRoomForRematch(room, code);
+    callback({ ok: true });
   });
 
   socket.on('disconnect', () => {
