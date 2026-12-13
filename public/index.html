@@ -84,6 +84,13 @@
       <button id="nextTurnBtn" onclick="nextTurn()" style="display: none;">Done presenting</button>
     </div>
 
+        <div id="finalGuessBox" style="display: none; margin-top: 16px;">
+      <h3>Final guess: who is the Witness?</h3>
+      <select id="witnessGuess"></select>
+      <button onclick="guessWitness()">Guess</button>
+      <p id="guessStatus"></p>
+    </div>
+
     <div id="accuseBox" style="margin-top: 16px;">
       <h3>Make your accusation (one try)</h3>
       <select id="clueAccuse"></select>

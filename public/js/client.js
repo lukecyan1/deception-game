@@ -1,5 +1,6 @@
 const socket = io();
 let allPlayers = []; // filled in when the game starts
+let myAccompliceId = null; // only the Murderer gets this
 
 // Shows one screen and hides the others
 function showScreen(id) {
@@ -99,7 +100,8 @@ socket.on('lobbyUpdate', (room) => {
 });
 
 // Private message: this player's secret role and cards
-socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName, hasWitness }) => {
+socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName }) => {
+  myAccompliceId = accompliceId || null;
   document.getElementById('roleName').textContent = role;
 
   const cardsDiv = document.getElementById('cards');
@@ -131,7 +133,10 @@ socket.on('yourRole', ({ role, hand, murdererName, accompliceId, accompliceName,
   }
 
   if (role === 'Murderer' && hand) showMurdererChoice(hand);
-  if (role === 'Murderer' && hasWitness) showWitnessGuess(accompliceId);
+
+  // The Murderer and Forensic Scientist cannot accuse
+  document.getElementById('accuseBox').style.display =
+    (role === 'Murderer' || role === 'Forensic Scientist') ? 'none' : 'block';
 
   showScreen('role');
 });
@@ -228,37 +233,6 @@ function chooseSolution() {
   });
 }
 
-// Dropdown so the Murderer can guess which player is the Witness
-// Dropdown so the Murderer can guess which player is the Witness
-function showWitnessGuess(accompliceId) {
-  const box = document.createElement('div');
-  box.innerHTML = `
-    <h3>Guess the Witness (one try)</h3>
-    <select id="witnessGuess"></select>
-    <button onclick="guessWitness()">Guess</button>
-    <p id="guessStatus"></p>`;
-  document.getElementById('cards').appendChild(box);
-
-  const select = document.getElementById('witnessGuess');
-  allPlayers
-    .filter(p => p.id !== socket.id && p.id !== accompliceId)
-    .forEach(p => select.appendChild(new Option(p.name, p.id)));
-}
-
-function guessWitness() {
-  const targetId = document.getElementById('witnessGuess').value;
-
-  socket.emit('guessWitness', { targetId }, (response) => {
-    const status = document.getElementById('guessStatus');
-    if (!response.ok) {
-      status.textContent = response.error;
-    } else if (response.correct) {
-      status.textContent = 'Correct! The Murderer wins...';
-    } else {
-      status.textContent = 'Wrong! Your Witness guess is used up.';
-    }
-  });
-}
 
 // Only the Forensic Scientist receives this
 socket.on('solutionUpdate', ({ clue, means }) => {
@@ -383,4 +357,36 @@ socket.on('connect', () => {
 function leaveToMenu() {
   sessionStorage.clear();
   location.reload();
+}
+
+// Chat-style notice for everyone when the final guess phase starts
+socket.on('finalPhase', () => {
+  const log = document.getElementById('chatLog');
+  const line = document.createElement('p');
+  line.style.color = '#ffb3d9';
+  line.textContent = 'A correct accusation! The Murderer gets one final guess at the Witness.';
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+});
+
+// Only the Murderer receives this: show the final guess box
+socket.on('finalGuess', () => {
+  document.getElementById('finalGuessBox').style.display = 'block';
+
+  const select = document.getElementById('witnessGuess');
+  select.innerHTML = '';
+  allPlayers
+    .filter(p => p.id !== socket.id && p.id !== myAccompliceId)
+    .forEach(p => select.appendChild(new Option(p.name, p.id)));
+});
+
+function guessWitness() {
+  const targetId = document.getElementById('witnessGuess').value;
+
+  socket.emit('guessWitness', { targetId }, (response) => {
+    if (!response.ok) {
+      document.getElementById('guessStatus').textContent = response.error;
+    }
+    // Right or wrong, the game ends and the results screen shows the winner
+  });
 }

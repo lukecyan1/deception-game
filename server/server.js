@@ -208,6 +208,20 @@ function sendFullState(socket, room) {
   if (socket.id === room.forensicId && room.solution) {
     socket.emit('solutionUpdate', room.solution);
   }
+
+    if (room.phase === 'final') {
+    socket.emit('finalPhase');
+    if (socket.id === room.murdererId) socket.emit('finalGuess');
+  }
+  
+}
+
+// Final guess result: a right guess means the Murderer wins, a wrong one means the Investigators win
+function resolveWitnessGuess(room, code, targetId) {
+  room.witnessGuessed = true;
+  const correct = room.witnessIds.includes(String(targetId));
+  endGame(room, code, correct ? 'Murderer' : 'Investigators');
+  return correct;
 }
 
 io.on('connection', (socket) => {
@@ -435,6 +449,7 @@ io.on('connection', (socket) => {
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase === 'final') return callback({ ok: false, error: "Waiting for the Murderer's final guess" });
     if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
     if (!allMarked(room)) return callback({ ok: false, error: 'The Forensic Scientist must place a marker on every tile first' });
     if (room.players[room.turnIndex].id !== socket.id) {
@@ -447,13 +462,16 @@ io.on('connection', (socket) => {
   });
 
   // One accusation per player (not the Forensic Scientist). Both cards must match.
+    // Witness and Accomplice can accuse. The Murderer and Forensic Scientist cannot.
   socket.on('accuse', (payload, callback) => {
     const { clue, means } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase === 'final') return callback({ ok: false, error: "Waiting for the Murderer's final guess" });
     if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
     if (socket.id === room.forensicId) return callback({ ok: false, error: 'The Forensic Scientist cannot accuse' });
+    if (socket.id === room.murdererId) return callback({ ok: false, error: 'The Murderer cannot accuse' });
     if (room.attempted[socket.id]) return callback({ ok: false, error: 'You already used your accusation' });
     if (!room.solution) return callback({ ok: false, error: 'The Murderer has not locked in yet' });
 
@@ -467,30 +485,45 @@ io.on('connection', (socket) => {
     room.attempted[socket.id] = true;
     const correct = clueCard === room.solution.clue && meansCard === room.solution.means;
 
-    if (correct) endGame(room, code, 'Investigators');
+    if (correct) {
+      if (room.witnessIds.length === 0) {
+        // No Witness, so the Investigators win right away
+        endGame(room, code, 'Investigators');
+      } else {
+        // The Murderer gets one final guess at the Witness
+        room.phase = 'final';
+        io.to(code).emit('finalPhase');
+        io.to(room.murdererId).emit('finalGuess');
+
+        // Bot Murderer guesses after a short pause
+        if (room.players.find(p => p.id === room.murdererId).isBot) {
+          setTimeout(() => {
+            if (!rooms[code] || room.phase !== 'final') return;
+            const pick = room.witnessIds[Math.floor(Math.random() * room.witnessIds.length)];
+            resolveWitnessGuess(room, code, pick);
+          }, BOT_DELAY * 2);
+        }
+      }
+    }
 
     callback({ ok: true, correct });
   });
 
   // The Murderer guesses the Witness. Right guess = Murderer wins. One try only.
+    // The Murderer's one final guess. Only allowed after a correct accusation, and only if there is a Witness.
   socket.on('guessWitness', (payload, callback) => {
     const { targetId } = payload || {};
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
-    if (room.phase !== 'investigation') return callback({ ok: false, error: 'Game is over' });
+    if (room.phase !== 'final') return callback({ ok: false, error: 'The Murderer can only guess after a correct accusation' });
     if (socket.id !== room.murdererId) return callback({ ok: false, error: 'Only the Murderer can guess' });
-    if (!room.solution) return callback({ ok: false, error: 'Lock in your answer first' });
-    if (room.witnessIds.length === 0) return callback({ ok: false, error: 'There is no Witness in this game' });
-    if (room.witnessGuessed) return callback({ ok: false, error: 'You already used your Witness guess' });
+    if (room.witnessGuessed) return callback({ ok: false, error: 'You already used your guess' });
 
-    room.witnessGuessed = true;
-    const correct = room.witnessIds.includes(String(targetId));
-
-    if (correct) endGame(room, code, 'Murderer');
-
+    const correct = resolveWitnessGuess(room, code, targetId);
     callback({ ok: true, correct });
   });
+
 
     socket.on('disconnect', () => {
     const code = socket.data.code;
