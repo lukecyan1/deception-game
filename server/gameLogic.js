@@ -23,34 +23,61 @@ const MEANS_POOL = [
 ];
 
 // 12 categories, each with exactly 6 fixed options
+// 20 categories, each with exactly 6 fixed options
 const CATEGORY_POOL = {
-  cause: ['Drowning', 'Blood Loss', 'Poisoning', 'Strangulation', 'Blunt Force Trauma', 'Stab Wound'],
+  // 1. Incident information
+  cause: ['Drowning', 'Poisoning', 'Strangulation', 'Blunt-force Injury', 'Sharp-force Injury', 'Suffocation'],
   location: ['Office', 'Garden', 'Bedroom', 'Kitchen', 'Parking Lot', 'Swimming Pool'],
-  time: ['Early Morning', 'Afternoon', 'Evening', 'Night', 'Midnight', 'Before Dawn'],
+  incidentType: ['Accident', 'Suspicious Death', 'Reported Disturbance', 'Sudden Incident', 'Unexplained Incident', 'Unknown'],
+
+  // 2. Victim details
+  facialExpression: ['Fearful', 'Calm', 'Surprised', 'Confused', 'Angry', 'Unclear'],
+  bodyPosition: ['Sitting', 'Standing', 'Lying Down', 'Leaning', 'Curled Up', 'Unusual Position'],
+  clothing: ['Formal', 'Casual', 'Uniform', 'Sportswear', 'Sleepwear', 'Damaged Clothing'],
+  ageGroup: ['Child', 'Teenager', 'Young Adult', 'Middle-aged Adult', 'Elderly', 'Unknown'],
+  victimStatus: ['Resident', 'Employee', 'Guest', 'Customer', 'Visitor', 'Passerby'],
+
+  // 3. People and relationships
   relationship: ['Friend', 'Colleague', 'Family Member', 'Neighbour', 'Stranger', 'Ex-Partner'],
-  circumstances: ['Alone', 'Crowded', 'Isolated', 'During a Party', 'Locked Room', 'Power Cut'],
-  weather: ['Sunny', 'Rainy', 'Stormy', 'Foggy', 'Snowing', 'Windy'],
-  activity: ['Reading', 'Cooking', 'Jogging', 'Working Late', 'Watching TV', 'Shopping'],
-  transport: ['Car', 'Bicycle', 'Bus', 'Train', 'Motorbike', 'On Foot'],
-  job: ['Teacher', 'Engineer', 'Chef', 'Nurse', 'Lawyer', 'Driver'],
-  season: ['Spring', 'Summer', 'Autumn', 'Winter', 'Monsoon', 'Dry Season'],
-  mood: ['Calm', 'Angry', 'Scared', 'Happy', 'Anxious', 'Drunk'],
-  sound: ['Scream', 'Silence', 'Argument', 'Music', 'Dog Barking', 'Glass Breaking']
+  occupation: ['Student', 'Office Worker', 'Shopkeeper', 'Healthcare Worker', 'Security Staff', 'Visitor'],
+  discovery: ['Found by Friend', 'Found by Family', 'Found by Colleague', 'Found by Neighbour', 'Found by Security', 'Found by Stranger'],
+  witnessSituation: ['No Witness', 'One Witness', 'Multiple Witnesses', 'Anonymous Report', 'Conflicting Accounts', 'Unknown'],
+
+  // 4. Timeline and environment
+  time: ['Early Morning', 'Morning', 'Afternoon', 'Evening', 'Night', 'Midnight'],
+  weather: ['Clear', 'Cloudy', 'Rainy', 'Stormy', 'Foggy', 'Windy'],
+  season: ['Spring', 'Summer', 'Autumn', 'Winter', 'Dry Season', 'Rainy Season'],
+  event: ['Birthday Party', 'Meeting', 'Celebration', 'Work Shift', 'Family Gathering', 'Ordinary Day'],
+  lastActivity: ['Working', 'Travelling', 'Meeting Someone', 'Shopping', 'Attending an Event', 'Unknown'],
+
+  // 5. Scene information
+  sceneCondition: ['Tidy', 'Messy', 'Disrupted', 'Damaged', 'Wet', 'Unusual'],
+  evidence: ['Footprints', 'Fingerprints', 'Broken Object', 'Personal Item', 'Unusual Mark', 'No Obvious Evidence'],
+  surroundings: ['Near a Window', 'Near a Door', 'Near Furniture', 'Near a Staircase', 'Near a Vehicle', 'Open Area']
 };
 
+// The title shown on each board tile
 const TITLES = {
   cause: 'Cause of Death',
   location: 'Location of Crime',
-  time: 'Time',
+  incidentType: 'Incident Type',
+  facialExpression: 'Facial Expression',
+  bodyPosition: 'Body Position',
+  clothing: 'Clothing',
+  ageGroup: 'Age Group',
+  victimStatus: "Victim's Status",
   relationship: 'Relationship',
-  circumstances: 'Circumstances',
+  occupation: 'Occupation',
+  discovery: 'Discovery',
+  witnessSituation: 'Witness Situation',
+  time: 'Time',
   weather: 'Weather',
-  activity: 'Last Activity',
-  transport: 'Transport',
-  job: 'Victim\'s Job',
   season: 'Season',
-  mood: 'Victim\'s Mood',
-  sound: 'Sound Heard'
+  event: 'Event',
+  lastActivity: 'Last Known Activity',
+  sceneCondition: 'Scene Condition',
+  evidence: 'Evidence',
+  surroundings: 'Surroundings'
 };
 
 function makeTile(key) {

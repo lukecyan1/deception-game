@@ -72,23 +72,25 @@ function rolesByName(room) {
   return Object.fromEntries(room.players.map(p => [p.name, roleOf(room, p.id)]));
 }
 
-// Swap one eligible Scene tile (not Location or Cause) for a new one
-function replaceSceneTile(room) {
-  const eligible = room.board
-    .map((tile, i) => (tile.id !== 'location' && tile.id !== 'cause' ? i : -1))
-    .filter(i => i !== -1);
-  const pick = eligible[Math.floor(Math.random() * eligible.length)];
-  const newTile = room.scenePool.pop();
-  if (newTile) room.board[pick] = newTile;
+// Swap Scene tiles (not Location or Cause) for new ones from the reserve pool
+function replaceSceneTiles(room, count) {
+  for (let n = 0; n < count; n++) {
+    const eligible = room.board
+      .map((tile, i) => (tile.id !== 'location' && tile.id !== 'cause' ? i : -1))
+      .filter(i => i !== -1);
+    if (eligible.length === 0 || room.scenePool.length === 0) return;
+    const pick = eligible[Math.floor(Math.random() * eligible.length)];
+    room.board[pick] = room.scenePool.pop();
+  }
 }
 
 // Start round 2 or 3
 function startNextRound(room, code) {
   room.round++;
-  replaceSceneTile(room);
+    replaceSceneTiles(room, 4);
   io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
   io.to(code).emit('roundUpdate', { round: room.round });
-  io.to(code).emit('chatMessage', { name: 'Game', text: `Round ${room.round} begins! A new scene tile appeared.` });
+    io.to(code).emit('chatMessage', { name: 'Game', text: `Round ${room.round} begins! 4 new scene tiles appeared.` });
   placeBotMarkers(room, code);
 }
 
