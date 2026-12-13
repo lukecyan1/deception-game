@@ -1,35 +1,155 @@
+:root {
+  --midnight: #101827;
+  --deep-blue: #1E3554;
+  --steel: #64748B;
+  --crimson: #8F2635;
+  --paper: #D5C9B5;
+  --charcoal: #171B24;
+  --moon-glow: rgba(170, 200, 255, 0.35);
+  --moon-core: rgba(235, 242, 255, 0.5);
+  --text: #cfe3ff;       /* moon blue: main text */
+  --text-soft: #9fb8d9;  /* softer moon blue: secondary text */
+  --violet: #6b5b95;     /* Means cards */
+}
+
+/* ---------- Base ---------- */
 body {
   margin: 0;
   min-height: 100vh;
   font-family: Georgia, serif;
-  background: #14121f;
-  color: #e8e4f0;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: center;
+  background:
+    radial-gradient(circle at 85% 12%, var(--moon-glow), transparent 22%),
+    radial-gradient(circle at 85% 12%, var(--moon-core), transparent 6%),
+    radial-gradient(circle at 10% 90%, rgba(30, 53, 84, 0.6), transparent 40%),
+    linear-gradient(180deg, var(--midnight) 0%, var(--deep-blue) 100%);
+  background-attachment: fixed;
 }
 
 .screen { display: none; text-align: center; padding: 20px; }
 .screen.active { display: block; }
 
+h1, h2 {
+  font-family: 'Cinzel', Georgia, serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text);
+  text-shadow: 0 0 12px rgba(170, 200, 255, 0.35);
+}
+h1 { font-size: 40px; }
+h2 { font-size: 26px; }
+h3 { font-family: 'Cinzel', Georgia, serif; color: var(--text-soft); letter-spacing: 1px; }
+
+.subtitle {
+  color: var(--text-soft);
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+/* ---------- Buttons ---------- */
 button {
   display: block;
   margin: 12px auto;
   padding: 12px 24px;
   min-width: 200px;
-  border: 1px solid #8a7fb0;
+  border: 1px solid var(--steel);
   border-radius: 6px;
-  background: #2a2540;
-  color: #e8e4f0;
-  font-size: 16px;
+  background: linear-gradient(180deg, #24344f 0%, #182538 100%);
+  color: var(--text);
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 15px;
+  letter-spacing: 1px;
   cursor: pointer;
+  transition: box-shadow 0.25s, border-color 0.25s, background 0.25s;
 }
-button:hover { background: #3d3560; }
+button:hover {
+  border-color: #a8bddb;
+  box-shadow: 0 0 14px rgba(170, 200, 255, 0.35);
+}
+button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
 
-.subtitle { color: #b8a9d9; letter-spacing: 2px; text-transform: uppercase; }
+button.danger {
+  border-color: var(--crimson);
+  background: linear-gradient(180deg, #4a1820 0%, #2a0d13 100%);
+}
+button.danger:hover { box-shadow: 0 0 14px rgba(143, 38, 53, 0.6); }
 
+.kick-btn { display: inline-block; min-width: 0; width: auto; margin: 0 0 0 8px; padding: 2px 8px; font-size: 12px; }
+.retry-btn { min-width: 0; margin: 0; padding: 4px 8px; font-size: 12px; }
+
+/* ---------- Inputs ---------- */
+#chatInput {
+  width: 70%;
+  max-width: 400px;
+  padding: 10px;
+  border: 1px solid var(--steel);
+  border-radius: 6px;
+  background: #1f1b33;
+  color: var(--text);
+  font-size: 16px;
+}
+
+/* ---------- Status text ---------- */
+#boardStatus, #turnStatus, #roundStatus, #lobbyStatus {
+  font-weight: bold;
+  color: #ffd59e;
+}
+
+/* ---------- Card images ---------- */
+.card-image {
+  margin: 6px auto;
+  width: 120px;
+  height: 160px;
+  background: var(--paper);
+  border-radius: 10px;
+  padding: 4px;
+  box-shadow:
+    0 0 0 1px var(--steel),
+    0 0 14px 2px rgba(30, 53, 84, 0.9),
+    0 0 26px 4px rgba(100, 116, 139, 0.25);
+}
+.card-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--charcoal);
+}
+.image-fallback {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--steel);
+  border-radius: 8px;
+  background: #1f1b33;
+  font-size: 13px;
+  gap: 6px;
+  display: none;
+}
+
+.card-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 12px; }
+.card-item { width: 120px; }
+.card-name {
+  font-size: 14px;
+  margin: 4px 0;
+  font-weight: bold;
+  color: var(--charcoal);
+  background: var(--paper);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+/* ---------- Tiles (board) ---------- */
 .tile {
-  border: 1px solid #8a7fb0;
+  border: 1px solid var(--steel);
   border-radius: 8px;
   padding: 10px;
   margin: 12px auto;
@@ -42,59 +162,13 @@ button:hover { background: #3d3560; }
   margin: 4px;
   font-size: 14px;
 }
-
-.card-image { margin: 6px auto; width: 120px; height: 160px; }
-.card-image img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; border: 1px solid #8a7fb0; }
-.image-fallback {
-  width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center;
-  border: 1px dashed #8a7fb0; border-radius: 8px; background: #1f1b33; font-size: 13px; gap: 6px;
-  display: none;
-}
-.retry-btn { min-width: 0; margin: 0; padding: 4px 8px; font-size: 12px; }
-
-.card-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 12px; }
-.card-item { width: 120px; }
-.card-name { font-size: 14px; margin: 4px 0; font-weight: bold; }
-
-#finalRoles { max-width: 320px; margin: 16px auto; text-align: left; }
-
-.result-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 10px 0;
-}
-
-.result-row .card-image {
-  flex-shrink: 0;
-  width: 80px;
-  height: 100px;
-  margin: 0;
-}
-
-.result-row .image-fallback {
-  font-size: 10px;
-  padding: 4px;
-  gap: 4px;
-}
-
-.result-row .retry-btn {
-  font-size: 10px;
-  padding: 2px 6px;
-}
-
-.result-row p {
-  margin: 0;
-  text-align: left;
-  font-size: 16px;
-}
-
 .tile-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .tile-options .option { min-width: 0; margin: 0; padding: 8px 6px; font-size: 13px; }
 .tile-options .option.picked { background: #6b3f7a; border-color: #ffb3d9; font-weight: bold; }
 .tile-key { border-color: #ffb3d9; box-shadow: 0 0 8px rgba(255, 179, 217, 0.4); }
 .tile-key h3 { color: #ffb3d9; }
 
+/* ---------- Role and turn ---------- */
 #roleImage { display: flex; justify-content: center; }
 #roleImage .card-image { width: 160px; height: 200px; }
 
@@ -105,17 +179,26 @@ button:hover { background: #3d3560; }
   box-shadow: 0 0 12px rgba(255, 179, 217, 0.4);
 }
 
-/* Easier-to-read text everywhere */
-body { font-size: 17px; line-height: 1.5; }
-h2 { color: #ffb3d9; letter-spacing: 1px; }
-h3 { color: #d8cdf0; }
+.secret-box {
+  border: 1px solid #ffb3d9;
+  border-radius: 10px;
+  padding: 10px;
+  margin: 12px auto;
+  max-width: 420px;
+  background: #2d2846;
+}
 
-/* Chat */
+/* ---------- Chat ---------- */
 #chatLog {
   background: #1a1630;
   border: 1px solid #3d3560;
   border-radius: 10px;
   padding: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  text-align: left;
+  max-width: 420px;
+  margin: 12px auto;
 }
 .chat-line {
   background: #2a2540;
@@ -131,72 +214,16 @@ h3 { color: #d8cdf0; }
   font-style: italic;
   border-left: 4px solid #ffd59e;
 }
-#chatInput {
-  width: 70%;
-  max-width: 400px;
-  padding: 10px;
-  border: 1px solid #8a7fb0;
-  border-radius: 6px;
-  background: #1f1b33;
-  color: #e8e4f0;
-  font-size: 16px;
-}
 
-/* Status messages stand out */
-#boardStatus, #turnStatus, #roundStatus, #lobbyStatus {
-  font-weight: bold;
-  color: #ffd59e;
-}
+/* ---------- Results ---------- */
+#finalRoles { max-width: 320px; margin: 16px auto; text-align: left; }
+.result-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.result-row .card-image { flex-shrink: 0; width: 80px; height: 100px; margin: 0; }
+.result-row .image-fallback { font-size: 10px; padding: 4px; gap: 4px; }
+.result-row .retry-btn { font-size: 10px; padding: 2px 6px; }
+.result-row p { margin: 0; text-align: left; font-size: 16px; }
 
-button:disabled { opacity: 0.4; cursor: not-allowed; }
-
-/* Phone screens */
-@media (max-width: 480px) {
-  body { font-size: 16px; }
-  .screen { padding: 12px; }
-  button { min-width: 0; width: 90%; padding: 12px 8px; }
-  .tile-options { grid-template-columns: repeat(2, 1fr); }
-  .tile-options .option { font-size: 12px; }
-  #chatInput { width: 85%; }
-  .card-item { width: 100px; }
-  .card-image { width: 100px; height: 130px; }
-  #roleImage .card-image { width: 130px; height: 165px; }
-}
-
-.kick-btn { display: inline-block; min-width: 0; width: auto; margin: 0 0 0 8px; padding: 2px 8px; font-size: 12px; }
-
-.pick-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-  margin: 8px 0 12px;
-}
-.pick-cell {
-  width: 100px;
-  padding: 6px;
-  border: 2px solid #3d3560;
-  border-radius: 8px;
-  background: #1f1b33;
-  cursor: pointer;
-}
-.pick-cell:hover { border-color: #8a7fb0; }
-.pick-cell.selected { border-color: #ffb3d9; background: #3d2a50; box-shadow: 0 0 8px rgba(255, 179, 217, 0.4); }
-.pick-cell .card-image { width: 84px; height: 105px; margin: 0 auto; }
-.pick-cell .card-name { font-size: 12px; margin: 4px 0 0; }
-.pick-owner { font-size: 11px; color: #b8a9d9; margin: 2px 0 0; }
-
-.secret-box {
-  border: 1px solid #ffb3d9;
-  border-radius: 10px;
-  padding: 10px;
-  margin: 12px auto;
-  max-width: 420px;
-  background: #2d2846;
-}
-
+/* ---------- How to Play ---------- */
 .howto-box {
   border: 1px solid #3d3560;
   border-radius: 10px;
@@ -225,3 +252,81 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .role-intro p { margin: 0; font-size: 15px; }
 .role-intro-img { flex-shrink: 0; width: 80px; }
 .role-intro-img .card-image { width: 80px; height: 100px; margin: 0; }
+
+/* ---------- Accuse section ---------- */
+.player-box {
+  border: 1px solid var(--steel);
+  border-radius: 10px;
+  padding: 8px;
+  margin: 10px auto;
+  max-width: 460px;
+  background: #1a2538;
+}
+.player-box h4 {
+  margin: -8px -8px 8px;
+  padding: 6px 8px;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(90deg, #8F2635, #5a1a24);
+  color: #fff;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 15px;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.kind-section { margin-bottom: 8px; }
+
+.kind-label {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.kind-clue .kind-label { background: var(--deep-blue); color: #cfe3ff; border: 1px solid var(--steel); }
+.kind-means .kind-label { background: #3b2f57; color: #e0d4f5; border: 1px solid var(--violet); }
+
+.pick-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  justify-items: center;
+}
+
+.pick-cell {
+  width: 100px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 2px solid var(--steel);
+  box-shadow: 0 0 12px 2px rgba(30, 53, 84, 0.9);
+  cursor: pointer;
+}
+.kind-clue .pick-cell { border-color: var(--steel); }
+.kind-means .pick-cell { border-color: var(--violet); }
+
+.pick-cell .card-image { width: 84px; height: 105px; margin: 0 auto; }
+.pick-cell .card-name { font-size: 12px; margin: 4px 0 0; }
+.pick-owner { font-size: 11px; color: var(--deep-blue); margin: 2px 0 0; font-weight: bold; }
+
+/* Selected card last, so it wins over the kind colours */
+.pick-cell.selected {
+  border-color: var(--crimson);
+  box-shadow: 0 0 12px 3px rgba(143, 38, 53, 0.6), 0 0 18px 4px rgba(30, 53, 84, 0.9);
+}
+
+/* ---------- Phone screens ---------- */
+@media (max-width: 480px) {
+  body { font-size: 16px; }
+  .screen { padding: 12px; }
+  button { min-width: 0; width: 90%; padding: 12px 8px; }
+  .tile-options { grid-template-columns: repeat(2, 1fr); }
+  .tile-options .option { font-size: 12px; }
+  #chatInput { width: 85%; }
+  .card-item { width: 100px; }
+  .card-image { width: 100px; height: 130px; }
+  #roleImage .card-image { width: 130px; height: 165px; }
+  .pick-cell { width: 90px; }
+}

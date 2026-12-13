@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Deception: Murder Mystery</title>
   <link rel="stylesheet" href="style/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
 </head>
 <body>
     
@@ -155,16 +158,13 @@
       <p id="guessStatus"></p>
     </div>
 
-        <div id="accuseBox" style="margin-top: 16px;">
+         <div id="accuseBox" style="margin-top: 16px;">
       <h3>Make your accusation (one try)</h3>
-      <p>Tap one Clue card:</p>
-      <div id="clueGrid" class="pick-grid"></div>
-      <p>Tap one Means card:</p>
-      <div id="meansGrid" class="pick-grid"></div>
+      <div id="clueGrid"></div>
+      <div id="meansGrid" style="display: none;"></div>
       <button onclick="accuse()">Accuse</button>
       <p id="accuseStatus"></p>
     </div>
-
   </section>
 
     <!-- Results -->
@@ -172,6 +172,7 @@
     <h2>Case Closed</h2>
     <h3 id="winner"></h3>
     <p id="finalSolution"></p>
+    <div id="finalSolutionCards" class="card-row"></div>
     <div id="finalRoles"></div>
     <button id="playAgainBtn" onclick="playAgain()" style="display: none;">Play Again (same lobby)</button>
     <button onclick="leaveToMenu()">Back to Main Menu</button>

@@ -357,14 +357,14 @@ document.getElementById('chatInput').addEventListener('keydown', (event) => {
 
 // Everyone sees all Clue and Means cards, so accusation dropdowns get filled here
 // Everyone sees all Clue and Means cards, so the accuse grids get filled here
+// Everyone sees all Clue and Means cards, so the accuse grid is drawn here
 socket.on('publicCards', ({ forensicId, players }) => {
   allPlayers = players; // needed for the Witness guess dropdown
 
   // The Forensic Scientist has no cards, so they can't accuse
   document.getElementById('accuseBox').style.display = socket.id === forensicId ? 'none' : 'block';
 
-  renderPickGrid('clueGrid', players, 'clues', 'clue');
-  renderPickGrid('meansGrid', players, 'means', 'means');
+  renderPlayerBoxes(players);
 });
 
 socket.on('turnUpdate', ({ presenterId, presenter }) => {
@@ -413,6 +413,11 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
     'The solution was: ' + solution.clue + ' + ' + solution.means;
 
   const rolesDiv = document.getElementById('finalRoles');
+    // Show the real Clue and Means pictures for the solution
+  const solutionDiv = document.getElementById('finalSolutionCards');
+  solutionDiv.innerHTML = '';
+  solutionDiv.appendChild(makeSolutionCard('clues', solution.clue));
+  solutionDiv.appendChild(makeSolutionCard('means', solution.means));
   rolesDiv.innerHTML = '';
 
   Object.entries(roles).forEach(([name, role]) => {
@@ -586,6 +591,7 @@ socket.on('backToLobby', () => {
   document.getElementById('clueGrid').innerHTML = '';
   document.getElementById('meansGrid').innerHTML = '';
   document.getElementById('secretSolution').style.display = 'none';
+    document.getElementById('finalSolutionCards').innerHTML = '';
 
   showScreen('lobby');
 });
@@ -593,38 +599,73 @@ socket.on('backToLobby', () => {
 let pickedClue = null;  // "ownerId|index" of the tapped Clue card
 let pickedMeans = null; // "ownerId|index" of the tapped Means card
 
-// Draw every card as a picture the player can tap
-function renderPickGrid(gridId, players, type, kind) {
-  const grid = document.getElementById(gridId);
-  grid.innerHTML = '';
-  if (kind === 'clue') pickedClue = null;
-  else pickedMeans = null;
+// One box per player: Clue cards first, then Means cards, each with its own label
+function renderPlayerBoxes(players) {
+  const container = document.getElementById('clueGrid');
+  container.innerHTML = '';
+  document.getElementById('meansGrid').innerHTML = '';
+  pickedClue = null;
+  pickedMeans = null;
 
   players.forEach(player => {
-    player[type].forEach((card, i) => {
-      const cell = document.createElement('div');
-      cell.className = 'pick-cell';
-      cell.appendChild(makeCardImage(type, toFileName(card), card));
+    const box = document.createElement('div');
+    box.className = 'player-box';
 
-      const name = document.createElement('p');
-      name.className = 'card-name';
-      name.textContent = card;
+    const heading = document.createElement('h4');
+    heading.textContent = '👤 ' + player.name;
+    box.appendChild(heading);
 
-      const owner = document.createElement('p');
-      owner.className = 'pick-owner';
-      owner.textContent = 'Held by ' + player.name;
-
-      cell.appendChild(name);
-      cell.appendChild(owner);
-      cell.onclick = () => selectPick(grid, cell, kind, player.id + '|' + i);
-      grid.appendChild(cell);
-    });
+    box.appendChild(makeKindSection(player, 'clues', 'clue'));
+    box.appendChild(makeKindSection(player, 'means', 'means'));
+    container.appendChild(box);
   });
 }
 
-// Highlight the tapped card and remember its value
-function selectPick(grid, cell, kind, value) {
-  grid.querySelectorAll('.pick-cell').forEach(c => c.classList.remove('selected'));
+// A labelled section (CLUE or MEANS) with its row of 2x2 cards
+function makeKindSection(player, type, kind) {
+  const section = document.createElement('div');
+  section.className = 'kind-section kind-' + kind;
+
+  const label = document.createElement('p');
+  label.className = 'kind-label';
+  label.textContent = kind === 'clue' ? '🔍 CLUE' : '🎒 MEANS';
+  section.appendChild(label);
+
+  const row = document.createElement('div');
+  row.className = 'pick-row';
+  player[type].forEach((card, i) => {
+    row.appendChild(makePickCell(card, type, player, kind, player.id + '|' + i));
+  });
+  section.appendChild(row);
+
+  return section;
+}
+
+// One tappable card with its picture, name and owner
+function makePickCell(card, folder, player, kind, value) {
+  const cell = document.createElement('div');
+  cell.className = 'pick-cell';
+  cell.dataset.kind = kind;
+  cell.appendChild(makeCardImage(folder, toFileName(card), card));
+
+  const name = document.createElement('p');
+  name.className = 'card-name';
+  name.textContent = card;
+  cell.appendChild(name);
+
+  const owner = document.createElement('p');
+  owner.className = 'pick-owner';
+  owner.textContent = 'Held by ' + player.name;
+  cell.appendChild(owner);
+
+  cell.onclick = () => selectPick(cell, kind, value);
+  return cell;
+}
+
+// Highlight the tapped card within its own kind only, so Clue and Means stay separate
+function selectPick(cell, kind, value) {
+  document.querySelectorAll('#accuseBox .pick-cell[data-kind="' + kind + '"]')
+    .forEach(c => c.classList.remove('selected'));
   cell.classList.add('selected');
   if (kind === 'clue') pickedClue = value;
   else pickedMeans = value;
