@@ -3,6 +3,8 @@ const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
 const { setupGame, makeBoard, makeScenePool } = require('./gameLogic');
+const { randomUUID } = require('crypto');
+const RECONNECT_GRACE = 2 * 60 * 1000; // keep a game alive for 2 minutes after the last human leaves
 
 const app = express();
 const server = http.createServer(app);
@@ -144,24 +146,89 @@ function scheduleBotTurn(room, code) {
   }, BOT_DELAY);
 }
 
+// A reconnected player gets a new socket ID. Move every reference from the old ID to the new one.
+function swapPlayerId(room, oldId, newId) {
+  room.players.forEach(p => { if (p.id === oldId) p.id = newId; });
+  if (room.host === oldId) room.host = newId;
+  if (room.forensicId === oldId) room.forensicId = newId;
+  if (room.murdererId === oldId) room.murdererId = newId;
+  if (room.accompliceId === oldId) room.accompliceId = newId;
+  if (room.witnessIds) room.witnessIds = room.witnessIds.map(id => (id === oldId ? newId : id));
+  if (room.hands && room.hands[oldId]) {
+    room.hands[newId] = room.hands[oldId];
+    delete room.hands[oldId];
+  }
+  if (room.attempted && room.attempted[oldId]) {
+    room.attempted[newId] = true;
+    delete room.attempted[oldId];
+  }
+}
+
+// The same public card list that startGame sends
+function publicCardsPayload(room) {
+  return {
+    forensicId: room.forensicId,
+    players: room.players.map(p => ({
+      id: p.id,
+      name: p.name,
+      clues: room.hands[p.id] ? room.hands[p.id].clues : [],
+      means: room.hands[p.id] ? room.hands[p.id].means : []
+    }))
+  };
+}
+
+// One player's private role info (same fields as the yourRole message)
+function roleView(room, id) {
+  const role = roleOf(room, id);
+  const murderer = room.players.find(p => p.id === room.murdererId);
+  const accomplice = room.players.find(p => p.id === room.accompliceId);
+  return {
+    role,
+    hand: room.hands[id] || null,
+    murdererName: (role === 'Witness' || role === 'Accomplice') && murderer ? murderer.name : null,
+    accompliceId: role === 'Murderer' && accomplice ? accomplice.id : null,
+    accompliceName: role === 'Murderer' && accomplice ? accomplice.name : null,
+    hasWitness: room.witnessIds.length > 0
+  };
+}
+
+// Send a reconnected player everything they need to get back to where they were
+function sendFullState(socket, room) {
+  socket.emit('lobbyUpdate', lobbyView(room));
+  if (room.phase === 'lobby') return;
+
+  socket.emit('roundUpdate', { round: room.round });
+  socket.emit('publicCards', publicCardsPayload(room));
+  socket.emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
+
+  const current = room.players[room.turnIndex];
+  socket.emit('turnUpdate', { presenterId: current.id, presenter: current.name });
+
+  socket.emit('yourRole', roleView(room, socket.id));
+  if (socket.id === room.forensicId && room.solution) {
+    socket.emit('solutionUpdate', room.solution);
+  }
+}
+
 io.on('connection', (socket) => {
 
-  socket.on('createRoom', (payload, callback) => {
+    socket.on('createRoom', (payload, callback) => {
     const name = String(payload ?? '').trim();
     if (!name) return callback({ ok: false, error: 'Please enter a name' });
 
     let code;
     do { code = makeCode(); } while (rooms[code]);
 
+    const token = randomUUID(); // secret: lets this player come back after a disconnect
     rooms[code] = {
       host: socket.id,
       phase: 'lobby',
-      players: [{ id: socket.id, name, ready: false }]
+      players: [{ id: socket.id, name, ready: false, token }]
     };
     socket.join(code);
-    socket.data.code = code; // remember which room this player is in
+    socket.data.code = code;
 
-    callback({ ok: true, code });
+    callback({ ok: true, code, token });
     io.to(code).emit('lobbyUpdate', lobbyView(rooms[code]));
   });
 
@@ -176,12 +243,35 @@ io.on('connection', (socket) => {
     if (room.players.length >= 12) return callback({ ok: false, error: 'Room is full (max 12)' });
     if (nameTaken(room, name)) return callback({ ok: false, error: 'That name is already taken in this room' });
 
-    room.players.push({ id: socket.id, name, ready: false });
+    const token = randomUUID();
+    room.players.push({ id: socket.id, name, ready: false, token });
     socket.join(code);
     socket.data.code = code;
 
-    callback({ ok: true });
+    callback({ ok: true, token });
     io.to(code).emit('lobbyUpdate', lobbyView(room));
+  });
+
+    // A player comes back after a disconnect or page reload
+  socket.on('rejoin', (payload, callback) => {
+    const { code, token } = payload || {};
+    const room = rooms[code];
+    if (!room) return callback({ ok: false, error: 'Room not found' });
+    if (room.phase === 'results') return callback({ ok: false, error: 'Game is over' });
+    if (!token) return callback({ ok: false, error: 'Missing token' }); // bots have no token
+
+    const player = room.players.find(p => p.token === token);
+    if (!player) return callback({ ok: false, error: 'Player not found in this room' });
+
+    swapPlayerId(room, player.id, socket.id);
+    player.connected = true;
+    clearTimeout(room.cleanupTimer);
+    socket.join(code);
+    socket.data.code = code;
+
+    sendFullState(socket, room);
+    scheduleBotTurn(room, code); // a bot may have been waiting on this player
+    callback({ ok: true, phase: room.phase });
   });
 
   // Host adds a bot: a fake player the server controls
@@ -402,34 +492,35 @@ io.on('connection', (socket) => {
     callback({ ok: true, correct });
   });
 
-  socket.on('disconnect', () => {
+    socket.on('disconnect', () => {
     const code = socket.data.code;
     const room = rooms[code];
     if (!room) return;
 
-    room.players = room.players.filter(p => p.id !== socket.id);
-
-    // Close the room when no real players are left (bots alone don't keep it open)
-    if (room.players.every(p => p.isBot)) {
-      clearTimeout(room.botTimer);
-      delete rooms[code];
+    // In the lobby, a player who leaves is simply removed
+    if (room.phase === 'lobby') {
+      room.players = room.players.filter(p => p.id !== socket.id);
+      if (room.players.every(p => p.isBot)) {
+        delete rooms[code];
+        return;
+      }
+      if (room.host === socket.id) room.host = room.players.find(p => !p.isBot).id;
+      io.to(code).emit('lobbyUpdate', lobbyView(room));
       return;
     }
 
-    // If the host leaves, the next real player becomes host
-    if (room.host === socket.id) {
-      room.host = room.players.find(p => !p.isBot).id;
-    }
+    // During a game, keep the seat so the player can come back
+    const player = room.players.find(p => p.id === socket.id);
+    if (player) player.connected = false;
 
-    // Keep the turn pointer valid
-    if (room.turnIndex >= room.players.length) room.turnIndex = 0;
-
-    io.to(code).emit('lobbyUpdate', lobbyView(room));
-
-    if (room.phase === 'investigation') {
-      const current = room.players[room.turnIndex];
-      io.to(code).emit('turnUpdate', { presenterId: current.id, presenter: current.name });
-      scheduleBotTurn(room, code);
+    // Only delete the game if no human is online for the whole grace period
+    const anyHumanOnline = room.players.some(p => !p.isBot && p.connected !== false);
+    if (!anyHumanOnline) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = setTimeout(() => {
+        clearTimeout(room.botTimer);
+        delete rooms[code];
+      }, RECONNECT_GRACE);
     }
   });
 });

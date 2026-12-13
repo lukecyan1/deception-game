@@ -18,6 +18,8 @@ function createRoom() {
 
   socket.emit('createRoom', name, (response) => {
     if (response.ok) {
+      sessionStorage.setItem('roomCode', response.code);
+      sessionStorage.setItem('playerToken', response.token);
       document.getElementById('lobbyCode').textContent = response.code;
       showScreen('lobby');
     } else {
@@ -38,6 +40,8 @@ function joinRoom() {
 
   socket.emit('joinRoom', { code, name }, (response) => {
     if (response.ok) {
+      sessionStorage.setItem('roomCode', code);
+      sessionStorage.setItem('playerToken', response.token);
       document.getElementById('lobbyCode').textContent = code;
       showScreen('lobby');
     } else {
@@ -358,3 +362,25 @@ socket.on('gameOver', ({ winner, solution, roles }) => {
 socket.on('roundUpdate', ({ round }) => {
   document.getElementById('roundStatus').textContent = 'Round ' + round + ' of 3';
 });
+
+// Runs on the first connection and on every reconnect: try to get back into this tab's room
+socket.on('connect', () => {
+  const code = sessionStorage.getItem('roomCode');
+  const token = sessionStorage.getItem('playerToken');
+  if (!code || !token) return;
+
+  socket.emit('rejoin', { code, token }, (response) => {
+    if (!response.ok) {
+      sessionStorage.clear(); // room is gone, so go back to the menu
+      return;
+    }
+    document.getElementById('lobbyCode').textContent = code;
+    showScreen(response.phase === 'lobby' ? 'lobby' : 'board');
+  });
+});
+
+// Leave the game for good: forget the room so the reload doesn't rejoin it
+function leaveToMenu() {
+  sessionStorage.clear();
+  location.reload();
+}
