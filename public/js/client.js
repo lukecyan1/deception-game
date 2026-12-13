@@ -290,13 +290,41 @@ function chooseSolution() {
 
 // Only the Forensic Scientist receives this
 // Only the Forensic Scientist receives this, and it means the answer is locked
+// Only the Forensic Scientist receives this: show the locked card pictures
 socket.on('solutionUpdate', ({ clue, means }) => {
   solutionKnown = true;
-  document.getElementById('secretSolution').textContent =
-    'Secret solution: ' + clue + ' + ' + means;
+
+  const box = document.getElementById('secretSolution');
+  box.innerHTML = '';
+  box.style.display = 'block';
+
+  const title = document.createElement('h3');
+  title.textContent = '🔒 Secret solution';
+  box.appendChild(title);
+
+  const row = document.createElement('div');
+  row.className = 'card-row';
+  row.appendChild(makeSolutionCard('clues', clue));
+  row.appendChild(makeSolutionCard('means', means));
+  box.appendChild(row);
+
   // Redraw the board so the marker buttons become clickable
   if (lastBoard) drawBoard(lastBoard.forensicId, lastBoard.tiles);
 });
+
+// One solution card: picture plus name
+function makeSolutionCard(folder, name) {
+  const item = document.createElement('div');
+  item.className = 'card-item';
+  item.appendChild(makeCardImage(folder, toFileName(name), name));
+
+  const label = document.createElement('p');
+  label.className = 'card-name';
+  label.textContent = name;
+  item.appendChild(label);
+
+  return item;
+}
 
 function sendChat() {
   const input = document.getElementById('chatInput');
@@ -328,25 +356,15 @@ document.getElementById('chatInput').addEventListener('keydown', (event) => {
 });
 
 // Everyone sees all Clue and Means cards, so accusation dropdowns get filled here
+// Everyone sees all Clue and Means cards, so the accuse grids get filled here
 socket.on('publicCards', ({ forensicId, players }) => {
   allPlayers = players; // needed for the Witness guess dropdown
 
   // The Forensic Scientist has no cards, so they can't accuse
   document.getElementById('accuseBox').style.display = socket.id === forensicId ? 'none' : 'block';
 
-  const clueSelect = document.getElementById('clueAccuse');
-  const meansSelect = document.getElementById('meansAccuse');
-  clueSelect.innerHTML = '';
-  meansSelect.innerHTML = '';
-
-  players.forEach(player => {
-    player.clues.forEach((card, i) => {
-      clueSelect.appendChild(new Option(player.name + ': ' + card, player.id + '|' + i));
-    });
-    player.means.forEach((card, i) => {
-      meansSelect.appendChild(new Option(player.name + ': ' + card, player.id + '|' + i));
-    });
-  });
+  renderPickGrid('clueGrid', players, 'clues', 'clue');
+  renderPickGrid('meansGrid', players, 'means', 'means');
 });
 
 socket.on('turnUpdate', ({ presenterId, presenter }) => {
@@ -370,11 +388,13 @@ function nextTurn() {
 }
 
 function accuse() {
-  const clue = document.getElementById('clueAccuse').value;
-  const means = document.getElementById('meansAccuse').value;
+  const status = document.getElementById('accuseStatus');
+  if (!pickedClue || !pickedMeans) {
+    status.textContent = 'Tap one Clue card and one Means card first.';
+    return;
+  }
 
-  socket.emit('accuse', { clue, means }, (response) => {
-    const status = document.getElementById('accuseStatus');
+  socket.emit('accuse', { clue: pickedClue, means: pickedMeans }, (response) => {
     if (!response.ok) {
       status.textContent = response.error;
     } else if (response.correct) {
@@ -417,6 +437,7 @@ socket.on('roundUpdate', ({ round }) => {
 });
 
 // Runs on the first connection and on every reconnect: try to get back into this tab's room
+// Runs on the first connection and on every reconnect: try to get back into this tab's room
 socket.on('connect', () => {
   const code = sessionStorage.getItem('roomCode');
   const token = sessionStorage.getItem('playerToken');
@@ -428,6 +449,8 @@ socket.on('connect', () => {
       return;
     }
     document.getElementById('lobbyCode').textContent = code;
+    // The results screen was already shown by the gameOver message
+    if (response.phase === 'results') return;
     showScreen(response.phase === 'lobby' ? 'lobby' : 'board');
   });
 });
@@ -488,7 +511,8 @@ function makeCardImage(folder, fileName, altText) {
   const retry = document.createElement('button');
   retry.className = 'retry-btn';
   retry.textContent = '🔄 Reload image';
-  retry.onclick = () => {
+    retry.onclick = (e) => {
+    e.stopPropagation(); // don't also select the card behind it
     fallback.style.display = 'none';
     img.style.display = 'block';
     img.src = `images/${folder}/${fileName}?retry=${Date.now()}`; // only this image
@@ -559,6 +583,49 @@ socket.on('backToLobby', () => {
   document.getElementById('guessStatus').textContent = '';
   document.getElementById('winner').textContent = '';
   document.getElementById('finalSolution').textContent = '';
+  document.getElementById('clueGrid').innerHTML = '';
+  document.getElementById('meansGrid').innerHTML = '';
+  document.getElementById('secretSolution').style.display = 'none';
 
   showScreen('lobby');
 });
+
+let pickedClue = null;  // "ownerId|index" of the tapped Clue card
+let pickedMeans = null; // "ownerId|index" of the tapped Means card
+
+// Draw every card as a picture the player can tap
+function renderPickGrid(gridId, players, type, kind) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  if (kind === 'clue') pickedClue = null;
+  else pickedMeans = null;
+
+  players.forEach(player => {
+    player[type].forEach((card, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'pick-cell';
+      cell.appendChild(makeCardImage(type, toFileName(card), card));
+
+      const name = document.createElement('p');
+      name.className = 'card-name';
+      name.textContent = card;
+
+      const owner = document.createElement('p');
+      owner.className = 'pick-owner';
+      owner.textContent = 'Held by ' + player.name;
+
+      cell.appendChild(name);
+      cell.appendChild(owner);
+      cell.onclick = () => selectPick(grid, cell, kind, player.id + '|' + i);
+      grid.appendChild(cell);
+    });
+  });
+}
+
+// Highlight the tapped card and remember its value
+function selectPick(grid, cell, kind, value) {
+  grid.querySelectorAll('.pick-cell').forEach(c => c.classList.remove('selected'));
+  cell.classList.add('selected');
+  if (kind === 'clue') pickedClue = value;
+  else pickedMeans = value;
+}

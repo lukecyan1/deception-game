@@ -76,7 +76,7 @@
      <button onclick="showScreen('role')">Back to My Role</button>
     <div id="tiles"></div>
     <p id="boardStatus"></p>
-    <p id="secretSolution" style="color: #ffb3d9;"></p>
+        <div id="secretSolution" class="secret-box" style="display: none;"></div>
     <div id="chatLog" style="max-height: 200px; overflow-y: auto; text-align: left; max-width: 420px; margin: 12px auto;"></div>
     <input id="chatInput" placeholder="Discuss the clues..." maxlength="200">
     <button onclick="sendChat()">Send</button>
@@ -94,10 +94,12 @@
       <p id="guessStatus"></p>
     </div>
 
-    <div id="accuseBox" style="margin-top: 16px;">
+        <div id="accuseBox" style="margin-top: 16px;">
       <h3>Make your accusation (one try)</h3>
-      <select id="clueAccuse"></select>
-      <select id="meansAccuse"></select>
+      <p>Tap one Clue card:</p>
+      <div id="clueGrid" class="pick-grid"></div>
+      <p>Tap one Means card:</p>
+      <div id="meansGrid" class="pick-grid"></div>
       <button onclick="accuse()">Accuse</button>
       <p id="accuseStatus"></p>
     </div>

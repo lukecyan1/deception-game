@@ -95,11 +95,12 @@ function startNextRound(room, code) {
 // End the game and reveal everything
 function endGame(room, code, winner) {
   room.phase = 'results';
-  io.to(code).emit('gameOver', {
+  room.lastResult = {
     winner,
     solution: room.solution || { clue: '(none chosen)', means: '(none chosen)' },
     roles: rolesByName(room)
-  });
+  };
+  io.to(code).emit('gameOver', room.lastResult);
 }
 
 // True when every tile has a marker
@@ -277,6 +278,11 @@ function roleView(room, id) {
 function sendFullState(socket, room) {
   socket.emit('lobbyUpdate', lobbyView(room));
   if (room.phase === 'lobby') return;
+    // Results screen: send the saved result and stop here
+  if (room.phase === 'results') {
+    socket.emit('gameOver', room.lastResult);
+    return;
+  }
 
   socket.emit('roundUpdate', { round: room.round });
   socket.emit('publicCards', publicCardsPayload(room));
@@ -387,7 +393,6 @@ io.on('connection', (socket) => {
     const { code, token } = payload || {};
     const room = rooms[code];
     if (!room) return callback({ ok: false, error: 'Room not found' });
-    if (room.phase === 'results') return callback({ ok: false, error: 'Game is over' });
     if (!token) return callback({ ok: false, error: 'Missing token' }); // bots have no token
 
     const player = room.players.find(p => p.token === token);
