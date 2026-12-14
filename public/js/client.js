@@ -591,7 +591,7 @@ socket.on('backToLobby', () => {
   document.getElementById('clueGrid').innerHTML = '';
   document.getElementById('meansGrid').innerHTML = '';
   document.getElementById('secretSolution').style.display = 'none';
-    document.getElementById('finalSolutionCards').innerHTML = '';
+  document.getElementById('finalSolutionCards').innerHTML = '';
 
   showScreen('lobby');
 });

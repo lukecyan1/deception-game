@@ -90,7 +90,7 @@ function startNextRound(room, code) {
     replaceSceneTiles(room, 4);
   io.to(code).emit('boardUpdate', { forensicId: room.forensicId, tiles: room.board });
   io.to(code).emit('roundUpdate', { round: room.round });
-    io.to(code).emit('chatMessage', { name: 'Game', text: `Round ${room.round} begins! 4 new scene tiles appeared.` });
+    io.to(code).emit('chatMessage', { name: 'Game', text: `Round ${room.round} begins! New scene tiles appeared.` });
   placeBotMarkers(room, code);
 }
 
